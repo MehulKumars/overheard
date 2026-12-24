@@ -21,7 +21,7 @@ export default async function view(stage) {
   const bar = h('div.narrow');
   const chips = h('div.chips');
   const detail = h('section.detail', { 'aria-label': 'Details', tabindex: '-1' });
-  const side = h('section.side', { 'aria-label': 'Posts' }, h('div.side-head', {}, bar, chips, notes), rows, foot);
+  const side = h('section.side', { 'aria-label': 'Posts' }, h('h1.sr', {}, `Posts: ${p.name}`), h('div.side-head', {}, bar, chips, notes), rows, foot);
   const switcher = h('nav.switcher', { 'aria-label': 'View' }, h('a', { href: '#/results' }, 'Posts'), h('a', { href: '#/results/overview' }, 'Overview'));
   const root = h('div.results', {}, switcher, side, detail);
   let turn = 0;

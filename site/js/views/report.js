@@ -70,7 +70,7 @@ function render(md) {
     const l = lines[i];
     if (!l.trim()) { i++; continue; }
     const head = /^(#{1,3}) (.*)/.exec(l);
-    if (head) { root.append(h(`h${Math.min(3, head[1].length + 1)}`, {}, head[2])); i++; continue; }
+    if (head) { root.append(h(`h${head[1].length}`, {}, head[2])); i++; continue; }
     if (l.startsWith('>')) {
       const block = [];
       while (i < lines.length && lines[i].startsWith('>')) block.push(lines[i++].slice(1).trim());

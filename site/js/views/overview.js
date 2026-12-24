@@ -43,7 +43,7 @@ export async function overview(el, fresh, narrow) {
       const link = src?.link && p.about ? src.link({ words: p.about, subs: p.form?.subs, site: p.form?.site }) : null;
       return h('li', {}, n ? h('button.link', { type: 'button', onclick: () => narrow({ src: id }) }, SOURCES[id] ?? id) : h('span', {}, SOURCES[id] ?? id),
         h('span.soft', {}, run?.state === 'running' ? 'Searching' : n ? count(n, 'conversation') : run?.state === 'failed' ? 'Couldn\'t be searched' : 'Nothing found'),
-        link ? h('a.tool', { href: link, target: '_blank', rel: 'noopener noreferrer' }, h('span', {}, `Search on ${SOURCES[id]}`), icon('out')) : h('span', {}));
+        link ? h('a.tool', { href: link, 'aria-label': `Search on ${SOURCES[id]}`, target: '_blank', rel: 'noopener noreferrer' }, h('span', {}, `Search on ${SOURCES[id]}`), icon('out')) : h('span', {}));
     }))) : null,
     subreddits(p, narrow),
     places.communities.filter((c) => c.name && c.name !== SOURCES[c.src]).length > 1 ? h('section', {}, h('h2', {}, 'Communities'), h('ul.words', {}, places.communities.filter((c) => c.name && c.name !== SOURCES[c.src]).map((c) => h('li', {}, h('button', { type: 'button', onclick: () => narrow({ words: `in:${/\s/.test(c.name) ? `"${c.name}"` : c.name}` }) }, c.name, h('span', {}, num(c.items))))))) : null,
