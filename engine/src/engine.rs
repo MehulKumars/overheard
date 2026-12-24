@@ -86,8 +86,7 @@ impl Engine {
         let (about, how) = (text_of(r, "about"), format!("{want} {keep:?}"));
         if self.reach.as_ref().is_none_or(|(a, h, _)| a != about || *h != how) {
             let batch = &self.batch;
-            let found =
-                Reach::new(about, want, &self.docs, &ix.threads, &self.words, |i| keep.contains(&batch[i]));
+            let found = Reach::new(about, want, &self.docs, &ix.threads, &self.words, |i| keep.contains(&batch[i]));
             self.reach = Some((about.into(), how, found));
         }
         View { docs: &self.docs, ix, words: &self.words, now, reach: self.reach.as_ref().map(|x| &x.2) }
@@ -377,7 +376,14 @@ impl Engine {
                 };
                 self.view(now, r).search(q, sort, offset, limit)
             }
-            "rows" => self.view(now, r).rows(q, text_of(r, "src"), text_of(r, "sort"), num_of(r, "by", 0) as u32, offset, limit),
+            "rows" => self.view(now, r).rows(
+                q,
+                text_of(r, "src"),
+                text_of(r, "sort"),
+                num_of(r, "by", 0) as u32,
+                offset,
+                limit,
+            ),
             "thread" => {
                 let id = text_of(r, "id").to_string();
                 self.view(now, r).thread(&id, q)
@@ -403,18 +409,6 @@ impl Engine {
                     text_of(r, "format"),
                     r.get("scrub").and_then(Value::as_bool).unwrap_or(false),
                 )))
-            }
-            "mark" => {
-                // Mark up a loose piece of text without adding it to the collection (used by the front page).
-                let s = text_of(r, "text");
-                let t = crate::index::own_words(s);
-                let h = self.words.hits(&t);
-                let mut n = serde_json::Map::new();
-                for x in h.iter().filter(|x| x.weight >= 2) {
-                    let e = n.entry(CATEGORIES[x.cat as usize]).or_insert(json!(0));
-                    *e = json!(e.as_u64().unwrap_or(0) + 1);
-                }
-                json!({"text": crate::index::segments(s, 0, s.len(), crate::index::hit_marks(&h)), "counts": n})
             }
             "video_id" => json!({"id": parse::video_id(text_of(r, "url"))}),
             "frame_reset" => {
@@ -590,14 +584,28 @@ mod tests {
         assert_eq!(json_of(e.call(&json!({"op": "overview", "about": "handshake ai"}), b""))["covered"], 3);
         assert_eq!(json_of(e.call(&json!({"op": "rows"}), b""))["total"], 3);
         let t = json_of(e.call(&json!({"op": "thread", "id": "reddit:t3_c", "about": "handshake ai"}), b""));
-        assert_eq!(t["items"].as_array().unwrap().iter().map(|x| x["on"].as_bool().unwrap()).collect::<Vec<_>>(), [false, true, true, false]);
+        assert_eq!(
+            t["items"].as_array().unwrap().iter().map(|x| x["on"].as_bool().unwrap()).collect::<Vec<_>>(),
+            [false, true, true, false]
+        );
     }
 
     #[test]
     fn a_noisy_account_gets_one_row() {
         let mut e = Engine::new();
-        let ad = |i: i64| format!(r#"{{"id":"ad{i}","title":"Job {i} at Handshake AI","selftext":"","subreddit":"jobs","author":"bot9","score":1,"created_utc":{}}}"#, 1700000000 + i * 1000);
-        let j = format!(r#"[{},{},{},{},{{"id":"p","title":"Paid by Handshake AI","selftext":"","subreddit":"jobs","author":"ann","score":1,"created_utc":1700001500}}]"#, ad(1), ad(2), ad(3), ad(4));
+        let ad = |i: i64| {
+            format!(
+                r#"{{"id":"ad{i}","title":"Job {i} at Handshake AI","selftext":"","subreddit":"jobs","author":"bot9","score":1,"created_utc":{}}}"#,
+                1700000000 + i * 1000
+            )
+        };
+        let j = format!(
+            r#"[{},{},{},{},{{"id":"p","title":"Paid by Handshake AI","selftext":"","subreddit":"jobs","author":"ann","score":1,"created_utc":1700001500}}]"#,
+            ad(1),
+            ad(2),
+            ad(3),
+            ad(4)
+        );
         e.call(&json!({"op": "ingest", "name": "a.json", "batch": 1}), j.as_bytes()).unwrap();
         let r = json_of(e.call(&json!({"op": "rows", "about": "handshake ai"}), b""));
         assert_eq!((&r["total"], &r["sources"][0][1]), (&json!(2), &json!(2)));

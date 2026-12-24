@@ -107,10 +107,17 @@ impl About {
                     && st[i..i + len] == n.stems[..]
                     && !t[i + 1..i + len].iter().any(|x| x.first)
                     && n.initials.as_ref().is_none_or(|c| &text[t[i].start..t[i].end] == c && !shouted(text, &t, i));
-                let joined = n.glued.len() >= 6 && len > 1 && t[i].text.len() >= n.glued.len() && glue(&t[i].text).contains(&n.glued);
+                let joined = n.glued.len() >= 6
+                    && len > 1
+                    && t[i].text.len() >= n.glued.len()
+                    && glue(&t[i].text).contains(&n.glued);
                 if whole || joined {
                     best = NAMED;
-                    marks.push(Mark { start: t[i].start, end: t[if whole { i + len - 1 } else { i }].end, class: "match" });
+                    marks.push(Mark {
+                        start: t[i].start,
+                        end: t[if whole { i + len - 1 } else { i }].end,
+                        class: "match",
+                    });
                 }
             }
             if best < NAMED && n.initials.is_none() && n.core.len() > 1 && n.core.iter().all(|c| st.contains(c)) {
@@ -137,7 +144,8 @@ impl About {
             return NAMED;
         }
         // Words split between the title and the text still belong together.
-        let all = if d.title.is_empty() { self.find(&d.body).0 } else { self.find(&format!("{}\n{}", d.title, d.body)).0 };
+        let all =
+            if d.title.is_empty() { self.find(&d.body).0 } else { self.find(&format!("{}\n{}", d.title, d.body)).0 };
         title.max(all)
     }
 

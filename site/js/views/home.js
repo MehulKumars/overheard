@@ -1,10 +1,11 @@
 // The first screen: type something, choose where to look, search.
 import { h, fill, ago, icon, toast } from '../dom.js';
 import { app, go, newProject, resetList, save } from '../state.js';
-import { LIVE, byId, SE_SITES, LEMMY_SITES, cleanSub, archiveState } from '../sources.js';
+import { LIVE, SE_SITES, LEMMY_SITES, cleanSub, archiveState } from '../sources.js';
 import { loadSample } from '../collect.js';
 import { recent, switchTo, deleteProject, openProject, free } from '../projects.js';
 import { form, WHEN, startSearch, startWhole, placeIn, remember } from '../search.js';
+import { subredditPicker, picked } from '../subreddits.js';
 import { filesDialog } from '../files.js';
 import { store } from '../store.js';
 
@@ -17,10 +18,18 @@ export default async function view(el) {
   const past = await recent();
   const draw = () => { fill(box, whole ? wholeForm() : searchForm(), recents(past)); };
 
-  const when = (k, label) => h('select', { 'aria-label': label, onchange: (e) => { form[k] = e.target.value; remember(); } }, WHEN.map(([v, t]) => h('option', { value: v, selected: v === form[k] }, t)));
+  const when = (k, label) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const date = (id, text) => h('label.date', {}, h('span', {}, text), h('input', { type: 'date', value: form[id], max: today, onchange: (e) => { form[id] = e.target.value; } }));
+    const dates = h('span.dates', { hidden: form[k] !== 'pick' }, date('from', 'From'), date('to', 'to'));
+    return [h('select', { 'aria-label': label, onchange: (e) => { form[k] = e.target.value; dates.hidden = form[k] !== 'pick'; remember(); } }, WHEN.map(([v, t]) => h('option', { value: v, selected: v === form[k] }, t))), dates];
+  };
 
   function searchForm() {
-    const words = h('input', { id: 'words', type: 'search', value: form.words, placeholder: 'A product, company or topic', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'aria-describedby': 'problem', oninput: (e) => { form.words = e.target.value; } });
+    const words = h('input', { id: 'words', type: 'search', value: form.words, placeholder: 'A product, company or topic', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'aria-describedby': 'problem', oninput: (e) => { form.words = e.target.value; look(); } });
+    const subs = subredditPicker(form.picks);
+    // "r/notes" is already the name of a place, so there's nothing to look up.
+    const look = () => subs.look(form.on.has('reddit') && !/^r\//i.test(form.words.trim()) && !placeIn(form.words) ? form.words : '');
     const problem = h('p.problem', { id: 'problem', role: 'alert' });
     const aside = h('p.aside', { 'aria-live': 'polite' });
     const more = h('div.more', { hidden: !opened });
@@ -29,7 +38,6 @@ export default async function view(el) {
       if (form.on.has('reddit') && !(await archiveState()).up && form.on.has('reddit')) fill(aside, 'Reddit can\'t be searched from here right now. You\'ll get a link to search it directly.');
     };
     const options = () => fill(more,
-      field('subs', 'Only these subreddits', h('input', { id: 'subs', type: 'text', value: form.subs, placeholder: 'Any that fit', list: 'subs-list', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: (e) => { form.subs = e.target.value; suggest(e.target, more.querySelector('datalist')); } }), h('datalist', { id: 'subs-list' })),
       field('videos', 'Only these YouTube videos', h('input', { id: 'videos', type: 'text', value: form.videos, placeholder: 'Paste links', autocomplete: 'off', oninput: set('videos') })),
       field('repo', 'Only this GitHub repository', h('input', { id: 'repo', type: 'text', value: form.repo, placeholder: 'owner/name', autocomplete: 'off', oninput: set('repo') })),
       field('site', 'Stack Exchange site', h('input', { id: 'site', type: 'text', value: form.site, list: 'sites', autocomplete: 'off', oninput: set('site') }), h('datalist', { id: 'sites' }, SE_SITES.map((x) => h('option', { value: x })))),
@@ -38,9 +46,10 @@ export default async function view(el) {
       const { checked } = e.target;
       if (checked && s.id === 'youtube' && !key) { key = await keyDialog(); if (!key) { e.target.checked = false; return; } }
       if (checked) form.on.add(s.id); else form.on.delete(s.id);
-      remember(); problem.textContent = ''; note();
+      remember(); problem.textContent = ''; note(); look();
     } }), h('span', {}, s.name))));
     options(); note();
+    look();
     const toggle = h('button.link', { type: 'button', 'aria-expanded': String(opened), onclick: () => { opened = !opened; more.hidden = !opened; toggle.setAttribute('aria-expanded', String(opened)); } }, 'More options');
     return h('form.ask', { onsubmit: (e) => {
       e.preventDefault();
@@ -52,27 +61,30 @@ export default async function view(el) {
     } },
       h('h1', {}, h('label', { for: 'words' }, 'See what people say about…')),
       h('div.searchbox', {}, icon('search'), words, h('button', { type: 'submit' }, 'Search')),
-      problem, chips, h('div.settings', {}, when('when', 'How far back'), toggle), more, aside,
-      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = true; draw(); box.querySelector('#whole').focus(); } }, 'Get a whole subreddit'), h('button.link', { type: 'button', onclick: () => filesDialog() }, 'Open files')));
+      problem, chips, subs.el, h('div.settings', {}, when('when', 'How far back'), toggle), more, aside,
+      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = true; draw(); box.querySelector('#whole').focus(); } }, 'Get whole subreddits'), h('button.link', { type: 'button', onclick: () => filesDialog() }, 'Open files')));
   }
 
   function wholeForm() {
     const problem = h('p.problem', { id: 'problem', role: 'alert' });
-    const list = h('datalist', { id: 'whole-list' });
-    const input = h('input', { id: 'whole', type: 'text', value: form.whole, placeholder: 'r/MechanicalKeyboards', list: 'whole-list', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': 'problem', oninput: (e) => { form.whole = e.target.value; suggest(e.target, list); } });
+    const subs = subredditPicker(form.wholePicks, { onchange: () => { problem.textContent = ''; } });
+    const topic = () => (placeIn(form.whole) || /^r\//i.test(form.whole.trim()) ? '' : form.whole);
+    const input = h('input', { id: 'whole', type: 'search', value: form.whole, placeholder: 'A topic, or a name like r/MechanicalKeyboards', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': 'problem', oninput: (e) => { form.whole = e.target.value; subs.look(topic()); } });
     const aside = h('p.aside', { 'aria-live': 'polite' });
     archiveState().then((s) => { if (!s.up) fill(aside, 'Reddit can\'t be read from here right now, because the volunteer archive this uses isn\'t answering. Lemmy communities work, for example technology@lemmy.world.'); });
+    subs.look(topic());
     return h('form.ask', { onsubmit: (e) => {
       e.preventDefault();
-      const t = form.whole.trim();
-      const place = placeIn(t) ?? placeIn(`r/${cleanSub(t)}`);
-      if (!place) { problem.textContent = 'Type the name of a subreddit.'; input.focus(); return; }
-      startWhole(place, form.wholeWhen);
+      const exact = placeIn(form.whole);
+      const chosen = picked(form.wholePicks);
+      const places = exact ? [exact] : chosen.length ? chosen.map((n) => placeIn(`r/${n}`)) : [placeIn(`r/${cleanSub(form.whole.trim())}`)].filter(Boolean);
+      if (!places.length) { problem.textContent = 'Type a topic, or the name of a subreddit.'; input.focus(); return; }
+      startWhole(places, form.wholeWhen);
     } },
-      h('h1', {}, h('label', { for: 'whole' }, 'Get a whole subreddit')),
-      h('div.searchbox', {}, input, h('button', { type: 'submit' }, 'Get posts')), list,
-      problem, h('p.aside', {}, 'Every post, every reply, and the replies to those. Up to 100,000 at a time.'), h('div.settings', {}, when('wholeWhen', 'How far back')), aside,
-      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = false; draw(); box.querySelector('#words').focus(); } }, 'Search for a topic instead')));
+      h('h1', {}, h('label', { for: 'whole' }, 'Get whole subreddits')),
+      h('div.searchbox', {}, icon('search'), input, h('button', { type: 'submit' }, 'Get posts')),
+      problem, subs.el, h('div.settings', {}, when('wholeWhen', 'How far back')), h('p.aside', {}, 'Every post, every reply, and the replies to those. Up to 100,000 at a time.'), aside,
+      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = false; draw(); box.querySelector('#words').focus(); } }, 'Search everywhere instead')));
   }
 
   draw();
@@ -81,22 +93,6 @@ export default async function view(el) {
 
 const set = (k) => (e) => { form[k] = e.target.value; };
 const field = (id, label, ...input) => h('div.field', {}, h('label', { for: id }, label), input);
-
-let timer;
-function suggest(input, list) {
-  clearTimeout(timer);
-  const parts = input.value.split(',');
-  const last = cleanSub(parts.at(-1).trim());
-  if (last.length < 2) return;
-  timer = setTimeout(async () => {
-    try {
-      if (!(await archiveState()).up) return;
-      const found = await byId.reddit.suggest(last, AbortSignal.timeout(8000));
-      const head = parts.slice(0, -1).map((p) => p.trim()).filter(Boolean).join(', ');
-      fill(list, found.map((o) => h('option', { value: head ? `${head}, ${o.value}` : o.value }, o.note)));
-    } catch { /* suggestions are a convenience */ }
-  }, 400);
-}
 
 /** YouTube asks everyone to bring their own key. Resolves to the key, or null. */
 export function keyDialog() {

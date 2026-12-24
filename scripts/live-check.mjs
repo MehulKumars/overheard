@@ -16,30 +16,37 @@ const hidden = new Map();
 page.on('requestfailed', (r) => { if (!r.url().startsWith(site.url)) { hidden.set(new URL(r.url()).host, r.url()); console.log(`  failed: ${r.failure()?.errorText} ${r.url().replace(/key=[^&]+/, 'key=…')}`); } });
 const rows = [];
 const jobs = [
-  ['Reddit', 'sync', async () => page.fill('#subs', 'ObsidianMD')],
+  ['Reddit', 'obsidian', async () => {}],
+  ['Bluesky', 'handshake ai', async () => {}],
   ['Hacker News', 'mechanical keyboard', async () => {}],
-  ['Stack Exchange', 'battery drain', async () => { await page.click('text=More options'); await page.fill('#site', 'android'); }],
+  ['App Store', 'handshake', async () => {}],
   ['Lemmy', 'keyboard', async () => {}],
+  ['Stack Exchange', 'battery drain', async () => { await page.click('text=More options'); await page.fill('#site', 'android'); }],
   ['GitHub', 'offline mode', async () => {}],
-  ...(process.env.YOUTUBE_KEY ? [['YouTube', 'mechanical keyboard', async () => { await page.fill('#yt-key', process.env.YOUTUBE_KEY); await page.click('text=Save key'); await page.waitForSelector('#videos'); }]] : []),
+  ...(process.env.YOUTUBE_KEY ? [['YouTube', 'mechanical keyboard', async () => {}]] : []),
 ];
+const platform = (name) => page.locator('.ask > .platforms label', { hasText: name });
 const finish = async (name) => {
-  await page.waitForSelector('#head:not([hidden])');
-  await page.waitForFunction(() => !document.querySelector('.job.running'), null, { timeout: 400000 }).catch(() => {});
-  const jobText = await page.locator('.job').allInnerTexts();
-  const said = [(await page.locator('#head h1 + p').innerText()).trim(), ...jobText.map((t) => t.replace(/\s+/g, ' '))].join(' | ');
-  rows.push([name, /^[1-9][\d,]* posts? /.test(said) && !jobText.length, said]);
-  console.log(name.padEnd(24), said);
+  const began = Date.now();
+  await page.waitForSelector('.results');
+  await page.waitForFunction(() => !document.querySelector('.going'), null, { timeout: 400000 }).catch(() => {});
+  const took = ((Date.now() - began) / 1000).toFixed(1);
+  await page.waitForTimeout(800);
+  const said = (await page.locator('.notes').innerText()).replace(/\s+/g, ' ').trim();
+  const [n, newest] = await page.evaluate(() => [Number(document.querySelector('.narrow option').textContent.match(/\(([\d,]+)\)/)[1].replaceAll(',', '')), document.querySelector('.rows time')?.innerText]);
+  const text = [`${n} conversations`, newest && `newest ${newest}`, `${took}s`, said].filter(Boolean).join(' | ');
+  rows.push([name, n > 0 && !/isn't answering|refused|is down|limit/.test(said), text]);
+  console.log(name.padEnd(24), text);
 };
 for (const [name, words, prepare] of jobs) {
   // A fresh load each time, so one source can't affect the next.
   await page.goto('about:blank');
   await page.goto(`${site.url}/app/`);
   await page.waitForSelector('#words');
-  while (await page.locator('.chip input:checked').count()) await page.locator('.chip input:checked').first().uncheck();
-  await page.locator('.chip', { hasText: name }).locator('input').check();
+  while (await page.locator('.ask > .platforms input:checked').count()) await page.locator('.ask > .platforms input:checked').first().uncheck();
+  await platform(name).click();
+  if (name === 'YouTube') { await page.fill('#yt-key', process.env.YOUTUBE_KEY); await page.click('dialog button:has-text("Connect")'); await page.waitForFunction(() => document.querySelector('.ask > .platforms input:checked')); }
   await page.fill('#words', words);
-  await page.selectOption('.quiet select[aria-label="How many"]', '100');
   await prepare();
   await page.click('.searchbox button');
   await finish(name);
@@ -47,17 +54,16 @@ for (const [name, words, prepare] of jobs) {
 // A whole community, with replies to replies.
 await page.goto('about:blank');
 await page.goto(`${site.url}/app/`);
-await page.click('button:has-text("Whole subreddit")');
-await page.locator('.chip', { hasText: 'Lemmy' }).click();
+await page.click('button:has-text("Get whole subreddits")');
 await page.fill('#whole', 'mechanical_keyboards@programming.dev');
-await page.selectOption('.quiet select', '');
-await page.click('button:has-text("Get this community")');
+await page.selectOption('select[aria-label="How far back"]', '');
+await page.click('.searchbox button');
 await finish('A whole Lemmy community');
-await page.selectOption('select[aria-label="Order"]', 'discussed').catch(() => {});
-await page.waitForTimeout(1500);
-await page.locator('.acts button:has-text("Show")').first().click().catch(() => {});
+await page.selectOption('select[aria-label="Order"]', 'discussed');
 await page.waitForTimeout(800);
-console.log('  deepest reply shown:', await page.evaluate(() => { let max = 0; for (const r of document.querySelectorAll('.reply')) { let d = 0; for (let e = r; e; e = e.parentElement) if (e.classList.contains('reply')) d++; max = Math.max(max, d); } return max; }), 'levels');
+await page.locator('.rows a').first().click();
+await page.waitForSelector('.reply');
+console.log('  deepest reply shown:', await page.evaluate(() => Math.max(...[...document.querySelectorAll('.reply')].map((r) => { let d = 0; for (let e = r; e; e = e.parentElement) if (e.classList.contains('reply')) d++; return d; }))), 'levels');
 
 // A browser hides replies that lack permission headers, which includes most "slow down" pages. Ask again without one.
 const refused = new Set();
@@ -83,10 +89,7 @@ await page.goto('about:blank');
 await page.goto(`${site.url}/app/#/settings`);
 await page.click('#check');
 await page.waitForFunction(() => !document.querySelector('#check').disabled, null, { timeout: 60000 }).catch(() => {});
-console.log(`\n${(await page.locator('.runs').innerText()).replace(/\n+/g, '\n')}`);
-await page.goto(`${site.url}/app/#/highlights`);
-await page.waitForSelector('.pens');
-console.log(`\n${(await page.locator('.pens').innerText()).replace(/\n/g, ' ')}`);
+console.log(`\n${(await page.locator('.page .full .platform').allInnerTexts()).map((t) => t.replace(/\n+/g, ': ')).join('\n')}`);
 if (blocked.length) console.log('\nBlocked:', blocked);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `| Source | Works | Result |\n| --- | --- | --- |\n${rows.map(([n, ok, s]) => `| ${n} | ${ok ? 'yes' : '**no**'} | ${s} |`).join('\n')}\n`);
 await browser.close();

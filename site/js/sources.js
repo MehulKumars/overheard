@@ -68,47 +68,82 @@ const about = (posts) => posts.filter((p) => p.match > 0);
 /** The conversations worth fetching replies for up front. The rest are fetched when someone opens them. */
 const busiest = (found, n) => about([...found.values()]).filter((p) => p.replies > 0).sort((a, b) => b.match - a.match || b.replies - a.replies).slice(0, n);
 
+/** Run several fetches side by side and pass their results on as they come. `get` still spaces out the requests. */
+async function* together(jobs, atOnce) {
+  const waiting = [...jobs];
+  const live = new Set();
+  const step = (x, report) => { x.next = x.run.next(report).then((s) => ({ x, s })); x.next.catch(() => {}); };
+  for (;;) {
+    while (live.size < atOnce && waiting.length) { const x = { run: waiting.shift()() }; live.add(x); step(x); }
+    if (!live.size) return;
+    const { x, s } = await Promise.race([...live].map((l) => l.next));
+    if (s.done) live.delete(x); else step(x, yield s.value);
+  }
+}
+/** The same small job for many items, with a running count. */
+async function* each(items, atOnce, what, work) {
+  let n = 0;
+  yield* together(items.map((item) => async function* one() { for await (const s of work(item)) yield { ...s, say: `${what}, ${Math.min(n + 1, items.length)} of ${items.length}`, done: ++n / items.length }; }), atOnce);
+}
+
 export const cleanSub = (s) => s.replace(/^https?:\/\/(www\.|old\.)?reddit\.com/i, '').replace(/^\/?r\//i, '').split('/')[0].replace(/[^\w]/g, '');
 
 const ARCTIC = 'https://arctic-shift.photon-reddit.com/api';
-const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: 600, explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
+const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: x.gap ?? 450, explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
 
 /** More than this and the archive's own download tool is the kinder way to get it. */
 export const WHOLE_LIMIT = 100000;
 
 /**
- * Everything in a subreddit: all its posts, then all its comments, newest first.
+ * Everything in a subreddit: all its posts and all its comments, over any period.
  * Each comment says what it replied to, so whole conversations come back at any depth.
+ * The newest page comes first. How far back it reaches says how busy the place is, and so
+ * how many stretches of time to split the rest into, which are then read side by side.
  */
-async function* wholeSubreddit(sub, c, x) {
+async function* wholeSubreddit(sub, c, x, limit = WHOLE_LIMIT) {
   const top = epoch(c.before) ?? Math.floor(Date.now() / 1000);
-  const about = (await arctic('subreddits/search', { subreddit: sub, limit: 1 }, x)).data?.[0];
-  if (!about) throw new Plain(`The archive doesn't have a subreddit called r/${sub}. Check the spelling.`);
-  const floor = epoch(c.after) ?? Number(about.created_utc) ?? null;
+  const known = (await arctic('subreddits/search', { subreddit: sub, limit: 1 }, x)).data?.[0];
+  if (!known) throw new Plain(`The archive doesn't have a subreddit called r/${sub}. Check the spelling.`);
+  const floor = Math.max(epoch(c.after) ?? 0, Math.floor(Number(known.created_utc)) || 0) - 1;
   const posts = new Set();
   const wanted = new Set();
-  let total = 0;
-  for (const [path, what, from, to] of [['posts/search', 'posts', 0, c.replies ? 0.25 : 1], ...(c.replies ? [['comments/search', 'comments', 0.25, 1]] : [])]) {
-    let before = top;
-    let got = 0;
+  const got = { posts: 0, comments: 0 };
+  const kinds = [['posts/search', 'posts'], ...(c.replies ? [['comments/search', 'comments']] : [])];
+  const span = Math.max(1, top - floor) * kinds.length;
+  let covered = 0;
+  async function* stretch(path, what, from, to, firstOnly) {
+    let before = to;
     for (;;) {
-      const reply = await arctic(path, { subreddit: sub, after: c.after, before, sort: 'desc', limit: 'auto' }, x);
+      const reply = await arctic(path, { subreddit: sub, after: from, before, sort: 'desc', limit: 'auto' }, x);
       const rows = reply.data ?? [];
-      if (!rows.length) break;
-      got += rows.length;
-      total += rows.length;
+      if (!rows.length) { covered += before - from; return null; }
+      got[what] += rows.length;
       for (const r of rows) { if (what === 'posts') posts.add(r.id); else if (r.link_id) wanted.add(String(r.link_id).replace(/^t3_/, '')); }
-      const oldest = Math.floor(Number(rows.at(-1).created_utc));
-      const far = floor && top > floor ? Math.min(1, Math.max(0, (top - oldest) / (top - floor))) : null;
-      yield { data: reply, say: `r/${sub}: ${got.toLocaleString('en')} ${what}, back to ${new Date(oldest * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`, done: far == null ? null : from + (to - from) * far };
-      if (total >= WHOLE_LIMIT) throw new Plain(`That's ${WHOLE_LIMIT.toLocaleString('en')} posts and comments, which is as much as this fetches at once. Choose a shorter period, or use the archive's download tool and open its file here.`);
+      const oldest = Math.max(from, Math.floor(Number(rows.at(-1).created_utc)));
+      covered += before - oldest;
+      yield { data: reply, say: `r/${sub}: ${got.posts.toLocaleString('en')} posts${c.replies ? ` and ${got.comments.toLocaleString('en')} replies` : ''}`, done: Math.min(1, covered / span) };
+      if (got.posts + got.comments >= limit) throw new Plain(`Stopped at ${limit.toLocaleString('en')} posts and replies. Choose a shorter period to get the rest.`, 'limit');
       // Ask for the last second again, in case the page ended partway through it. Repeats are dropped on arrival.
       before = oldest + 1 < before ? oldest + 1 : before - 1;
+      if (before <= from) return null;
+      if (firstOnly) return { rest: before, pages: (before - from) / Math.max(1, to - before) };
     }
   }
+  const later = [];
+  yield* together(kinds.map(([path, what]) => async function* first() {
+    const left = yield* stretch(path, what, floor, top, true);
+    if (!left) return;
+    // Every stretch ends with one empty page, so splitting too finely costs more requests than it saves.
+    const n = Math.min(8, Math.max(1, Math.ceil(left.pages / 3)));
+    const size = (left.rest - floor) / n;
+    for (let i = 0; i < n; i++) later.push([path, what, Math.floor(left.rest - size * (i + 1)), i ? Math.ceil(left.rest - size * i) + 1 : left.rest]);
+  }), 2);
+  // Newest stretches of both kinds first, so what's on screen fills in from the top.
+  yield* together(later.sort((a, b) => b[3] - a[3]).map(([path, what, from, to]) => () => stretch(path, what, Math.max(floor, from), to)), 4);
   // Recent comments often sit under older posts. Fetch those posts too, so no conversation is missing its start.
   const missing = [...wanted].filter((id) => !posts.has(id));
-  for (let i = 0; i < missing.length; i += 200) yield { data: await arctic('posts/ids', { ids: missing.slice(i, i + 200).join(',') }, x), say: `r/${sub}: fetching ${missing.length} older posts people replied to`, done: Math.min(1, (i + 200) / missing.length) };
+  const parts = Array.from({ length: Math.ceil(missing.length / 200) }, (_, i) => missing.slice(i * 200, i * 200 + 200));
+  yield* each(parts, 3, `r/${sub}: older posts people replied to`, async function* older(ids) { yield { data: await arctic('posts/ids', { ids: ids.join(',') }, x) }; });
 }
 
 /** Ask the archive whether it's up before relying on it, at most once every five minutes. */
@@ -118,16 +153,42 @@ export function archiveState() {
   return archive.done;
 }
 
-/** Subreddits whose name fits the search. "handshake ai" finds r/joinhandshakeai. */
-async function communities(name, x) {
-  const whole = glue(name);
-  const first = glue(name.split(/\s+/)[0]);
-  const starts = [...new Set([whole, `join${whole}`, `the${whole}`, `ask${whole}`, name.split(/\s+/).join('_').replace(/[^\w]/g, ''), ...(first.length > 4 ? [first] : [])])].filter((p) => p.length > 2 && /^\w+$/.test(p));
+const seen = new Map();
+/** First words that say nothing about the topic, so names starting with them are no use. */
+const VAGUE = /^(best|good|great|what|when|where|which|does|with|from|that|this|make|making|free|cheap|cheapest|using|need|help|real|about|should|online|budget|like|learn|learning|most|more|other|high|small)$/;
+/**
+ * Subreddits for a search, best first. "handshake ai" finds r/joinhandshakeai.
+ * The archive can only look names up by how they start, so this tries the ways communities name themselves.
+ * `own` marks those named after the search itself.
+ */
+export async function findSubreddits(text, x = {}) {
   const found = new Map();
-  for (const p of starts) for (const r of (await arctic('subreddits/search', { subreddit_prefix: p, limit: 25 }, x)).data ?? []) if (!r.over18) found.set(r.display_name, Number(r.subscribers) || 0);
-  const all = [...found].sort((a, b) => b[1] - a[1]).map(([n]) => n);
-  return { own: all.filter((n) => glue(n).includes(whole)).slice(0, 4), near: all.filter((n) => !glue(n).includes(whole)).slice(0, 4) };
+  for (const name of names(text)) {
+    const words = name.split(/\s+/);
+    const whole = glue(name);
+    const first = glue(words[0]);
+    if (whole.length < 3 || !/^\w+$/.test(whole)) continue;
+    const base = words.length > 1 && words.length < 4 && first.length > 3 && !VAGUE.test(first) ? first : whole;
+    const key = `${whole} ${base}`;
+    if (!seen.has(key)) {
+      const ask = (p) => arctic('subreddits/search', { subreddit_prefix: p, limit: 100, fields: 'display_name,subscribers,over18' }, { ...x, gap: 100, tries: 2 }).then((r) => r.data ?? []);
+      const all = Promise.all([...new Set([whole, base, `join${base}`, `the${base}`, `ask${base}`])].map(ask)).then((r) => r.flat().filter((s) => s.display_name && !s.over18 && !/^u_/.test(s.display_name)));
+      seen.set(key, all);
+      all.catch(() => seen.delete(key));
+    }
+    for (const s of await seen.get(key)) {
+      const n = glue(s.display_name);
+      const own = n.includes(whole);
+      const members = Number(s.subscribers) || 0;
+      // Named exactly after it, then nearly, then the rest by size.
+      const rank = (own ? 1e12 : 0) + (n === whole || n === `join${whole}` ? 1e11 : 0) + members;
+      if (!(found.get(s.display_name)?.rank >= rank)) found.set(s.display_name, { name: s.display_name, members, own, rank });
+    }
+  }
+  return [...found.values()].sort((a, b) => b.rank - a.rank).map(({ rank, ...s }) => s);
 }
+/** The ones to switch on without being asked. Tiny ones named after something else are easy to add by hand. */
+export const obvious = (found) => found.filter((s) => s.own).slice(0, 3);
 
 const REDDIT = {
   id: 'reddit', name: 'Reddit', about: 'Posts and comments, from the independent Arctic Shift archive.',
@@ -135,23 +196,27 @@ const REDDIT = {
   async *run(c, x) {
     x.say('Checking the archive');
     if (!(await archiveState()).up) throw new Plain('Reddit posts are missing, because the archive this reads them from isn\'t answering.', 'down');
-    const subs = list(c.subs).map(cleanSub).filter(Boolean);
+    let subs = list(c.subs).map(cleanSub).filter(Boolean);
     if (c.whole) { for (const sub of subs) yield* wholeSubreddit(sub, c, x); return; }
-    // [subreddit, words]. A subreddit named after the search is read whole: nobody there repeats the name in every post.
-    const jobs = subs.flatMap((s) => names(c.words).map((n) => [s, glue(s).includes(glue(n)) ? '' : n]));
-    if (!subs.length) for (const n of names(c.words)) {
+    const looked = names(c.words);
+    if (!subs.length) {
       x.say('Finding subreddits');
-      const { own, near } = await communities(n, x);
-      jobs.push(...own.map((s) => [s, '']), ...near.map((s) => [s, n]));
+      const found = await findSubreddits(c.words, x);
+      x.found?.(found);
+      subs = obvious(found).map((s) => s.name);
+      if (!subs.length) subs = found.slice(0, 3).map((s) => s.name);
+      x.used?.(subs);
+      if (!subs.length) throw new Plain('No subreddit is named after this, and the archive can only search inside subreddits. Add one you know with “Change platforms or dates”.', 'setup');
     }
-    if (!jobs.length) throw new Plain('No subreddit has a name like that, and the archive can only search inside subreddits. Add one under Options.', 'setup');
+    // A subreddit named after the search is read whole: nobody there repeats the name in every post.
+    const own = subs.filter((s) => looked.some((n) => glue(s).includes(glue(n))));
     const found = new Map();
-    for (const [sub, words] of jobs) {
-      for (const [path, key] of [['posts/search', 'query'], ...(c.replies && words ? [['comments/search', 'body']] : [])]) {
+    async function* mentions(sub, words) {
+      for (const [path, key] of [['posts/search', 'query'], ...(c.replies ? [['comments/search', 'body']] : [])]) {
         let before = epoch(c.before);
         for (let got = 0; got < c.max;) {
           let reply;
-          try { reply = await arctic(path, { subreddit: sub, [key]: words && (key === 'body' && many(words) > 1 ? `"${words}"` : words), after: c.after, before, sort: 'desc', limit: Math.min(100, c.max - got) }, x); } catch (e) {
+          try { reply = await arctic(path, { subreddit: sub, [key]: key === 'body' && many(words) > 1 ? `"${words}"` : words, after: c.after, before, sort: 'desc', limit: Math.min(100, c.max - got) }, x); } catch (e) {
             // Searching inside comments is a bonus. Busy subreddits refuse it, and that shouldn't sink the rest.
             if (key === 'body' && e instanceof Plain) break;
             throw e;
@@ -167,9 +232,11 @@ const REDDIT = {
         }
       }
     }
-    if (!c.replies) return;
-    const top = busiest(found, 100);
-    for (const [i, p] of top.entries()) yield { data: await arctic('comments/tree', { link_id: p.id.split('t3_').pop(), limit: 25000 }, x), say: `Reading replies, ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    yield* together([
+      ...own.map((s) => () => wholeSubreddit(s, c, x, 30000)),
+      ...subs.filter((s) => !own.includes(s)).flatMap((s) => looked.map((n) => () => mentions(s, n))),
+    ], 3);
+    if (c.replies) yield* each(busiest(found, 100), 4, 'Reading replies', async function* tree(p) { yield { data: await arctic('comments/tree', { link_id: p.id.split('t3_').pop(), limit: 25000 }, x) }; });
   },
   async *open(id, x) {
     const post = id.split('t3_')[1];
@@ -183,10 +250,6 @@ const REDDIT = {
       const mine = ids.filter((i) => i.startsWith(prefix));
       for (let i = 0; i < mine.length; i += 200) yield { data: await arctic(path, { ids: mine.slice(i, i + 200).join(',') }, x), say: `Looking up ${Math.min(i + 200, mine.length)} of ${mine.length} saved items`, done: Math.min(1, (i + 200) / mine.length) };
     }
-  },
-  async suggest(prefix, signal) {
-    const r = await arctic('subreddits/search', { subreddit_prefix: prefix, limit: 8 }, { signal, tries: 1 });
-    return (r.data ?? []).filter((s) => !s.over18).map((s) => ({ value: s.display_name, note: s.subscribers ? `${Intl.NumberFormat('en', { notation: 'compact' }).format(s.subscribers)} members` : '' }));
   },
   async check(o) {
     const r = await arctic('posts/search', { subreddit: 'AskReddit', limit: 1, sort: 'desc' }, { ...o, tries: 1 });
@@ -227,12 +290,11 @@ const BLUESKY = {
       }
     }
     if (!c.replies) return;
-    const top = busiest(found, 40);
-    for (const [i, p] of top.entries()) for await (const step of BLUESKY.open(p.id, o)) yield { ...step, say: `Reading replies, ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    yield* each(busiest(found, 40), 6, 'Reading replies', (p) => BLUESKY.open(p.id, o));
   },
   async *open(id, x) {
     const [did, key] = id.slice(5).split('/');
-    yield { data: await get(url(`${BSKY}/app.bsky.feed.getPostThread`, { uri: `at://${did}/app.bsky.feed.post/${key}`, depth: 50, parentHeight: 0 }), { ...x, name: 'Bluesky', gap: 150, tries: 2 }) };
+    yield { data: await get(url(`${BSKY}/app.bsky.feed.getPostThread`, { uri: `at://${did}/app.bsky.feed.post/${key}`, depth: 50, parentHeight: 0 }), { ...x, name: 'Bluesky', gap: 80, tries: 2 }) };
   },
   async check(o) { const r = await get(`${BSKY}/app.bsky.feed.searchPosts?q=hello&limit=1`, { ...o, tries: 1, name: 'Bluesky' }); return { ok: !!r.posts?.length, text: 'Working and up to date.' }; },
 };
@@ -303,10 +365,9 @@ const HACKER = {
       }
     }
     if (!c.replies) return;
-    const top = busiest(found, 25);
-    for (const [i, p] of top.entries()) yield { data: await get(`${HN}/items/${p.id.slice(3)}`, o), say: `Reading replies, ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    yield* each(busiest(found, 25), 5, 'Reading replies', (p) => HACKER.open(p.id, o));
   },
-  async *open(id, x) { yield { data: await get(`${HN}/items/${id.slice(3)}`, { ...x, name: 'Hacker News', tries: 2 }) }; },
+  async *open(id, x) { yield { data: await get(`${HN}/items/${id.slice(3)}`, { ...x, name: 'Hacker News', gap: 100, tries: 2 }) }; },
   async check(o) { const r = await get(`${HN}/search_by_date?tags=story&hitsPerPage=1`, { ...o, tries: 1, name: 'Hacker News' }); return { ok: !!r.hits?.length, text: 'Working and up to date.' }; },
 };
 
@@ -371,7 +432,7 @@ const LEMMY = {
       return;
     }
     const found = new Map();
-    for (const q of names(c.words)) for (const type_ of ['Posts', 'Comments']) {
+    yield* together(names(c.words).flatMap((q) => ['Posts', 'Comments'].map((type_) => async function* look() {
       for (let page = 1; page <= 4; page++) {
         const r = await get(url(`${api}/search`, { q, type_, sort: 'New', listing_type: 'All', limit: 50, page }), o);
         const rows = [...(r.posts ?? []), ...(r.comments ?? [])];
@@ -380,10 +441,9 @@ const LEMMY = {
         for (const p of report.posts) found.set(p.id, p);
         if (rows.length < 50 || (after && time(rows.at(-1)) < after)) break;
       }
-    }
+    })), 2);
     if (!c.replies) return;
-    const top = busiest(found, 40);
-    for (const [i, p] of top.entries()) for await (const step of LEMMY.open(p.id, o, true)) yield { ...step, say: `Reading replies, ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    yield* each(busiest(found, 40), 3, 'Reading replies', (p) => LEMMY.open(p.id, o, true));
   },
   async *open(id, x, known) {
     const [, site, post] = /^lemmy:([^/]+)\/p(\d+)$/.exec(id) ?? [];
@@ -414,10 +474,9 @@ const GITHUB = {
     }
     if (!c.replies) return;
     // Without a login GitHub allows 60 of these an hour.
-    const top = busiest(found, 15);
-    for (const [i, p] of top.entries()) yield { data: await get(`${GH}/repos/${p.id.slice(3)}/comments?per_page=100`, { ...o, gap: 300 }), say: `Reading replies, ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    yield* each(busiest(found, 15), 3, 'Reading replies', (p) => GITHUB.open(p.id, o));
   },
-  async *open(id, x) { yield { data: await get(`${GH}/repos/${id.slice(3)}/comments?per_page=100`, { ...x, name: 'GitHub', tries: 2 }) }; },
+  async *open(id, x) { yield { data: await get(`${GH}/repos/${id.slice(3)}/comments?per_page=100`, { ...x, name: 'GitHub', gap: 250, tries: 2 }) }; },
   async check(o) { const r = await get(`${GH}/rate_limit`, { ...o, tries: 1, name: 'GitHub' }); return { ok: r.resources.core.remaining > 0, text: `Working. ${r.resources.core.remaining} of ${r.resources.core.limit} requests left this hour.` }; },
 };
 
@@ -447,18 +506,18 @@ const YOUTUBE = {
       read.push(...(pasted ? report.posts : about(report.posts)).filter((p) => p.replies > 0).map((p) => p.id.slice(3)));
     }
     if (!c.replies) read = [];
-    for (const [i, id] of read.entries()) {
+    yield* together(read.map((id) => async function* comments() {
       let page = '';
       for (let got = 0; got < c.max;) {
         let r;
         try { r = await get(url(`${YT}/commentThreads`, { part: 'snippet,replies', videoId: id, maxResults: 100, order: 'relevance', textFormat: 'plainText', pageToken: page, key: x.key }), { ...o, explain: { ...o.explain, commentsDisabled: 'off', videoNotFound: 'off' } }); } catch (e) { if (e.message === 'off') break; throw e; }
         if (!r.items?.length) break;
         got += r.items.length;
-        yield { data: r, hint: { title: titles[id]?.title ?? '', site: titles[id]?.channelTitle ?? '' }, say: `Reading comments, video ${i + 1} of ${read.length}`, done: (i + 1) / read.length };
+        yield { data: r, hint: { title: titles[id]?.title ?? '', site: titles[id]?.channelTitle ?? '' }, say: 'Reading comments' };
         page = r.nextPageToken;
         if (!page) break;
       }
-    }
+    }), 5);
   },
   async *open(id, x) {
     if (x.key) yield { data: await get(url(`${YT}/commentThreads`, { part: 'snippet,replies', videoId: id.slice(3), maxResults: 100, order: 'relevance', textFormat: 'plainText', key: x.key }), { ...x, name: 'YouTube', tries: 2 }) };

@@ -47,7 +47,7 @@ export async function collect(id, config, { again, ids } = {}) {
   let kept = Date.now();
   try {
     await loaded();
-    const x = { signal: run.abort.signal, say: (s) => { run.say = s; onrun(); }, key: id === 'youtube' ? await store.setting('youtube-key') : null };
+    const x = { signal: run.abort.signal, say: (s) => { run.say = s; onrun(); }, found: (all) => { run.project.found = all.slice(0, 30); }, used: (subs) => { b.subs = subs; }, key: id === 'youtube' ? await store.setting('youtube-key') : null };
     const steps = ids ? src.lookup(ids, x) : src.run(config, x);
     let step = await steps.next();
     while (!step.done) {

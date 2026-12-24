@@ -3,6 +3,9 @@ import { h, fill, marked, day, num, count, icon, SOURCES, PENS } from '../dom.js
 import { app, ask, list, narrowed, save } from '../state.js';
 import { byId } from '../sources.js';
 import { lines } from '../charts.js';
+import { collect } from '../collect.js';
+import { members } from '../subreddits.js';
+import { range } from '../search.js';
 
 
 export async function overview(el, fresh, narrow) {
@@ -42,10 +45,22 @@ export async function overview(el, fresh, narrow) {
         h('span.soft', {}, run?.state === 'running' ? 'Searching' : n ? count(n, 'conversation') : run?.state === 'failed' ? 'Couldn\'t be searched' : 'Nothing found'),
         link ? h('a.tool', { href: link, target: '_blank', rel: 'noopener noreferrer' }, h('span', {}, `Search on ${SOURCES[id]}`), icon('out')) : h('span', {}));
     }))) : null,
+    subreddits(p, narrow),
     places.communities.filter((c) => c.name && c.name !== SOURCES[c.src]).length > 1 ? h('section', {}, h('h2', {}, 'Communities'), h('ul.words', {}, places.communities.filter((c) => c.name && c.name !== SOURCES[c.src]).map((c) => h('li', {}, h('button', { type: 'button', onclick: () => narrow({ words: `in:${/\s/.test(c.name) ? `"${c.name}"` : c.name}` }) }, c.name, h('span', {}, num(c.items))))))) : null,
     rows.total > 4 ? compare(fresh) : null,
     rows.sources.some(([s]) => s === 'youtube') ? h('p.quiet-note', {}, 'YouTube\'s rules don\'t allow statistics from its comments, so they\'re left out of the numbers here.') : null,
     !rows.total && !busy ? h('p.quiet-note', {}, 'There\'s nothing to sum up yet.') : null));
+}
+
+/** The subreddits this search found. One click adds another's posts to these results. */
+function subreddits(p, narrow) {
+  const batch = p.batches.find((b) => b.source === 'reddit' && b.recipe);
+  if (!p.found?.length || !p.about) return null;
+  const has = new Set(p.batches.filter((b) => b.source === 'reddit' && b.recipe).flatMap((b) => String(b.recipe.subs || '').split(',').concat(b.subs ?? [])));
+  return h('section', {}, h('h2', {}, 'Subreddits'), h('ul.words', {}, p.found.slice(0, 14).map((s) => h('li', {}, h('button', { type: 'button', class: has.has(s.name) ? '' : 'off', title: has.has(s.name) ? `Show only r/${s.name}` : `Add r/${s.name} to these results`, onclick: () => {
+    if (has.has(s.name)) { narrow({ words: `in:${s.name}` }); return; }
+    collect('reddit', { ...(batch?.recipe ?? { words: p.about, ...range(p.form?.when ?? '365'), max: 300, replies: true }), subs: s.name });
+  } }, has.has(s.name) ? '' : '+ ', `r/${s.name}`, s.members ? h('span', {}, members(s.members)) : null)))));
 }
 
 let compareOpen = false;
@@ -62,8 +77,7 @@ function compare(fresh) {
       h('tbody', {}, r.rows.map((x) => h('tr', {}, h('td', {}, x.name), [x.voices, x.items, x.positive, x.negative].map((n) => h('td.num', {}, num(n)))))))),
       h('p.quiet-note', {}, 'Positive and negative are judged by the words around each mention. Treat small differences as noise.'));
   };
-  if (compareOpen) run();
-  return h('details.compare', { open: compareOpen, ontoggle: (e) => { compareOpen = e.target.open; } }, h('summary', {}, 'Compare names'),
+  return h('details.compare', { open: compareOpen, ontoggle: (e) => { compareOpen = e.target.open; if (compareOpen && !out.childElementCount) run(); } }, h('summary', {}, 'Compare names'),
     h('form.inline', { onsubmit: async (e) => { e.preventDefault(); app.project.names = input.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6); await save(); run(); } }, h('label.sr', { for: 'names' }, 'Names to compare, separated by commas'), input, h('button.btn.plain', {}, 'Compare')), out);
 }
 

@@ -124,7 +124,8 @@ impl<'a> View<'a> {
     pub fn thread(&self, id: &str, q: &str) -> Value {
         let query = Query::parse(q, self.now);
         // Most requests are for a thread's own id, which the index can find without a scan.
-        let quick = self.ix.threads.get(id).and_then(|m| m.iter().find(|i| self.docs[**i as usize].id == id).or(m.first()));
+        let quick =
+            self.ix.threads.get(id).and_then(|m| m.iter().find(|i| self.docs[**i as usize].id == id).or(m.first()));
         let Some(at) = quick.map(|i| *i as usize).or_else(|| self.docs.iter().position(|d| d.id == id)) else {
             return json!({"items": []});
         };
@@ -204,7 +205,8 @@ impl<'a> View<'a> {
             }
             let strength = query.signals.iter().map(|c| self.ix.strength(i, *c)).max().unwrap_or(0);
             let rank = (if q.trim().is_empty() { root } else { says(i) }, strength, score);
-            let r = rows.entry(d.thread.as_str()).or_insert(Row { best: i, rank, root: None, when: 0, found: 0, same: 0 });
+            let r =
+                rows.entry(d.thread.as_str()).or_insert(Row { best: i, rank, root: None, when: 0, found: 0, same: 0 });
             r.found += 1;
             if root {
                 r.root = Some(i);
@@ -337,7 +339,8 @@ impl<'a> View<'a> {
                 let mixed =
                     if CATEGORIES[cat as usize] == "praise" && self.ix.strength(*i, 0) >= w { 0.4 } else { 1.0 };
                 // Someone posting about this over and over is rarely the voice to quote.
-                let loud = if self.reach.is_some_and(|r| r.loud.contains(&self.docs[*i as usize].voice)) { 0.3 } else { 1.0 };
+                let loud =
+                    if self.reach.is_some_and(|r| r.loud.contains(&self.docs[*i as usize].voice)) { 0.3 } else { 1.0 };
                 Some((w as f32 * agree * shape * mixed * loud, q))
             })
             .collect();

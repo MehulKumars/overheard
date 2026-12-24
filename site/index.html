@@ -3,116 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Overheard: find out what people say about something, with receipts</title>
-<meta name="description" content="A free, open source research tool. It collects public posts and comments, highlights the complaints, requests and prices in them, and writes a cited brief. Everything runs in your browser.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#ffe83d">
+<title>Overheard: see what people really say about something</title>
+<meta name="description" content="Search Reddit, YouTube, Bluesky, Hacker News, app reviews and more in one place, and read the conversations. Free, open source, and runs in your browser.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17181a" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://mehulkumars.github.io/overheard/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Overheard">
-<meta property="og:description" content="Find out what people say about something, with receipts. Free, open source, and runs in your browser.">
+<meta property="og:description" content="See what people really say about something. Free, open source, and runs in your browser.">
 <meta property="og:image" content="https://mehulkumars.github.io/overheard/img/card.png">
 <meta property="og:url" content="https://mehulkumars.github.io/overheard/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/golos-text-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/landing.css">
 </head>
 <body class="front">
-<header class="bar-top"><div class="wrap">
-  <a class="brand" href="./"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z"/></svg><span>Overheard</span></a>
-  <nav aria-label="Page"><a href="#how">How it works</a><a href="#sources">Sources</a><a href="#login">Reddit logins</a><a href="privacy.html">Privacy</a><a href="https://github.com/MehulKumars/overheard">Code on GitHub</a></nav>
-</div></header>
+<header class="top">
+  <a class="brand" href="./"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z" fill="#ffe83d"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z" fill="#17181a"/></svg><span>Overheard</span></a>
+  <nav aria-label="Page"><a href="app/">Open the app</a><a href="https://github.com/MehulKumars/overheard">GitHub</a></nav>
+</header>
 <main>
-<section class="hero">
-  <div class="wrap lead">
-    <h1>Find out what people say about it, with receipts.</h1>
-    <div class="stack">
-      <p>Overheard collects posts and comments from public communities, highlights the parts that matter, and writes a brief that links every quote to its source. It's free, and it all runs inside your browser.</p>
-      <div class="row"><a class="btn" href="app/">Open Overheard</a><a class="btn quiet" href="app/#/sample">Try it with sample posts</a></div>
-    </div>
-  </div>
-  <div class="live fresh" id="live"><div class="wrap">
-    <div class="page">
-      <div class="ink"><div class="copy" aria-hidden="true">I <mark class="switching" style="--n:0">switched from</mark> a French press to a Brewly Go last month. The coffee is great and it's <mark class="praise" style="--n:1">so easy</mark> to clean, but the app <mark class="complaint" style="--n:2">keeps disconnecting</mark> and it <mark class="complaint" style="--n:3">drives me crazy</mark>. <mark class="request" style="--n:4">Is there a way</mark> to use it without the app? I <mark class="workaround" style="--n:5">ended up writing</mark> the brew times on a sticky note. <mark class="money" style="--n:6">I'd pay more</mark> for one with a plain dial.</div>
-      <textarea disabled spellcheck="false" aria-label="Text to highlight. Edit it, or paste your own." aria-describedby="live-help"></textarea></div>
-      <div class="tally" aria-live="polite"><span class="pen-complaint" style="--on:1">Complaints<b>2</b></span><span class="pen-request" style="--on:1">Requests<b>1</b></span><span class="pen-question">Questions<b>0</b></span><span class="pen-money" style="--on:1">Money<b>1</b></span><span class="pen-switching" style="--on:1">Switching<b>1</b></span><span class="pen-workaround" style="--on:1">Workarounds<b>1</b></span><span class="pen-praise" style="--on:1">Praise<b>1</b></span></div>
-    </div>
-    <p class="help" id="live-help">An invented example. Click into it and type, or paste a thread of your own. The text stays on this page.</p>
-  </div></div>
+<section class="hero wrap">
+  <h1>See what people really say about it</h1>
+  <p>One search across the places people talk: Reddit, YouTube, Bluesky, Hacker News, app reviews and more. Free, with no account.</p>
+  <form class="searchbox" id="go" role="search">
+    <svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2 21 21"/></svg>
+    <input id="ask" type="search" placeholder="A product, company or topic" aria-label="What do you want to know about?" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <button type="submit">Search</button>
+  </form>
+  <p class="aside">Not sure what you'd get? <a href="app/#/sample">Look at an example</a>.</p>
 </section>
 
-<section class="part" id="how"><div class="wrap">
-  <h2>Search, read, hand it over</h2>
-  <p class="intro">The posts in these pictures are invented. They come with the app as an example.</p>
-  <ol class="walk">
-    <li><div><span class="no">1</span><h3>Search</h3><p>Type what you want to know about and pick the platforms to look on. Or fetch a whole subreddit: every post, every reply, and the replies to those.</p><p>You can also open files you already have, like a saved thread or your Reddit export.</p></div>
-      <figure><picture><source srcset="img/search-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/search.webp" width="1200" height="760" loading="lazy" alt="The search screen: one search box, six platforms to choose from, and a field for subreddits."></picture></figure></li>
-    <li><div><span class="no">2</span><h3>Read</h3><p>Open any post to see its whole conversation. Complaints, requests and prices are highlighted as you go.</p><p>Download everything with replies nested, or as a spreadsheet.</p></div>
-      <figure><picture><source srcset="img/posts-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/posts.webp" width="1200" height="760" loading="lazy" alt="A post opened to show its replies, nested under each other, with key phrases highlighted."></picture></figure></li>
-    <li><div><span class="no">3</span><h3>See the pattern</h3><p>Highlights gathers what people complain about, ask for and pay for. Themes, trends and comparisons are a tab away.</p><p>Counts are of people, not posts, so one loud voice counts once.</p></div>
-      <figure><picture><source srcset="img/highlights-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/highlights.webp" width="1200" height="760" loading="lazy" alt="The Highlights tab: seven colour-coded counts above a list of quotes with the matching phrases marked."></picture></figure></li>
-    <li><div><span class="no">4</span><h3>Hand it over</h3><p>The brief sums it all up, with a numbered source for every quote. Copy it into Claude or ChatGPT, send it to your team, or print it.</p><p>Contact details are removed, and posts that try to give orders to an AI are left out.</p></div>
-      <figure><picture><source srcset="img/brief-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/brief.webp" width="1200" height="760" loading="lazy" alt="The Brief tab: a formatted summary with quoted, numbered evidence."></picture></figure></li>
-  </ol>
-</div></section>
+<figure class="shot wrap"><picture><source srcset="img/app-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/app.webp" width="1440" height="900" alt="Overheard's results: a list of posts on the left, and on the right one conversation with its replies nested below."></picture><figcaption>The built-in example, with invented posts.</figcaption></figure>
 
-<section class="part" id="pens"><div class="wrap">
-  <h2>Seven pens</h2>
-  <p class="intro">Researchers mark up interview transcripts with highlighters. Overheard does the same to thousands of comments, using a list of English phrases you can read and edit.</p>
-  <dl class="key">
-    <div><dt>Complaints</dt><dd>Something is broken, slow or annoying</dd><dd class="said">Search is <mark class="complaint">my biggest gripe</mark>.</dd></div>
-    <div><dt>Requests</dt><dd>Someone wants something, or asks for a recommendation</dd><dd class="said"><mark class="request">I wish it could</mark> find things I wrote in photos.</dd></div>
-    <div><dt>Questions</dt><dd>Someone is confused, or trying to decide</dd><dd class="said">The docs lost me. <mark class="question">How do you set it up?</mark></dd></div>
-    <div><dt>Money</dt><dd>Prices, value, and what people would pay</dd><dd class="said"><mark class="money">I'd pay $5 a month</mark>, not more.</dd></div>
-    <div><dt>Switching</dt><dd>Moving from one thing to another</dd><dd class="said">I <mark class="switching">moved back to</mark> paper because of it.</dd></div>
-    <div><dt>Workarounds</dt><dd>People solving it themselves, usually the clearest sign of an unmet need</dd><dd class="said">So I <mark class="workaround">keep a spreadsheet</mark> of where things are.</dd></div>
-    <div><dt>Praise</dt><dd>What people like and recommend</dd><dd class="said">It's <mark class="praise">worth every penny</mark>.</dd></div>
-  </dl>
-</div></section>
+<section class="part wrap" id="how">
+  <h2>Read it like a conversation, not a data dump</h2>
+  <div class="points">
+    <div><h3>It finds the name, not the words</h3><p>Search for "handshake ai" and you get Handshake AI, not posts about network handshakes or artificial intelligence. Newest first.</p></div>
+    <div><h3>Every reply, as deep as they go</h3><p>Open a post and the whole conversation is there. Type a subreddit's name to get all of its posts and replies.</p></div>
+    <div><h3>The gist, before you read it all</h3><p>See what people complain about, ask for and praise, each with a quote. Counts are of people, so one loud voice counts once.</p></div>
+    <div><h3>Take it with you</h3><p>Export a report with a numbered source for every quote, a spreadsheet, or the full conversations.</p></div>
+    <div><h3>It stays with you</h3><p>There's no server. Your browser asks each site directly and keeps what it finds on your computer.</p></div>
+    <div><h3>Usernames are left out</h3><p>They're turned into codes as they arrive, so it can count people without naming them.</p></div>
+  </div>
+</section>
 
-<section class="part" id="sources"><div class="wrap">
-  <h2>Where the posts come from</h2>
-  <p class="intro">Your browser asks each source directly. None of them need an account except YouTube, which needs a free key of your own.</p>
+<section class="part wrap" id="sources">
+  <h2>Where it looks</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Source</th><th>What you get</th><th>Good to know</th></tr></thead>
     <tbody>
-      <tr><td><b>Your own files</b></td><td>Reddit account exports, saved threads, archive dumps of any size, transcripts, spreadsheets</td><td>Works offline. Messages and IP logs inside an export are never opened.</td></tr>
-      <tr><td><b>Reddit archive</b></td><td>Past posts and full comment threads by subreddit</td><td>Comes from <a href="https://github.com/ArthurHeitmann/arctic_shift">Arctic Shift</a>, a volunteer project. It stopped receiving new posts on 17 December 2026 and has been unreliable since, so it may not answer. Settings can check it for you.</td></tr>
-      <tr><td><b>Hacker News</b></td><td>Stories and comments since 2007</td><td>Always current</td></tr>
-      <tr><td><b>Stack Exchange</b></td><td>Questions and answers from Stack Overflow and its sister sites</td><td>300 requests a day</td></tr>
-      <tr><td><b>Lemmy</b></td><td>Posts and comments from seven large servers</td><td>Always current</td></tr>
-      <tr><td><b>GitHub issues</b></td><td>Bug reports, feature requests and their discussion</td><td>About 10 searches a minute</td></tr>
-      <tr><td><b>YouTube</b></td><td>Comments, through the official API</td><td>Needs your key. YouTube's rules forbid statistics from this data, so it can be read and quoted but isn't counted, and it's deleted after 30 days.</td></tr>
+      <tr><td>Reddit</td><td>Posts and full comment threads, from <a href="https://github.com/ArthurHeitmann/arctic_shift">Arctic Shift</a>, a volunteer archive. It stopped receiving new posts on 17 December 2026 and often doesn't answer. When that happens you get a link to the same search on Reddit. Threads you save yourself always open.</td></tr>
+      <tr><td>YouTube</td><td>Videos and their comments, with a free key of your own. YouTube's rules forbid statistics from this data, so it isn't counted, and it's deleted after 30 days.</td></tr>
+      <tr><td>Bluesky</td><td>Public posts and replies. People who ask not to be shown outside Bluesky aren't.</td></tr>
+      <tr><td>App Store</td><td>The newest reviews of an app with that name.</td></tr>
+      <tr><td>Hacker News</td><td>Stories and comments since 2007.</td></tr>
+      <tr><td>Lemmy</td><td>Posts and comments from seven large servers.</td></tr>
+      <tr><td>Stack Exchange</td><td>Questions and answers from Stack Overflow and its sister sites.</td></tr>
+      <tr><td>GitHub</td><td>Bug reports, feature requests and their discussion.</td></tr>
+      <tr><td>Your files</td><td>Saved Reddit threads, your Reddit export, archives, transcripts and spreadsheets.</td></tr>
     </tbody>
   </table></div>
-</div></section>
+</section>
 
-<section class="part" id="login"><div class="wrap pair">
-  <div class="stack"><h2 class="big">Why can't I log in with Reddit?</h2>
-    <p>Because Reddit has closed that door. It stopped accepting new requests for API access on 31 October 2026, and public access is due to end for the remaining apps in March 2027. Anonymous access to its data pages ended in May 2026.</p>
-    <p>Some tools use your logged-in session to scrape instead. <a href="https://ag.ny.gov/sites/default/files/social-media-policy-report/2026-q1q2-reddit-inc-policy-1.pdf">Reddit's User Agreement</a> forbids scraping without its written consent, and having an account means you've agreed to it, so your account is what's at risk. Overheard doesn't do that.</p>
-    <p>What does work is asking Reddit for <a href="https://www.reddit.com/settings/data-request">a copy of your own data</a>, saving threads you're reading, and searching the public archive.</p>
+<section class="part wrap" id="login">
+  <h2>Why can't I log in with Reddit?</h2>
+  <div class="prose">
+    <p>Reddit has closed that door. It stopped accepting requests for API access on 31 October 2026, and the access that remains is due to end in March 2027.</p>
+    <p>Some tools use your logged-in session to scrape instead. <a href="https://ag.ny.gov/sites/default/files/social-media-policy-report/2026-q1q2-reddit-inc-policy-1.pdf">Reddit's User Agreement</a> forbids scraping without its written consent, and your account is what's at risk. Overheard doesn't do that.</p>
   </div>
-  <div class="stack"><h2 class="big">What it won't do</h2>
-    <ul class="bullets">
-      <li>It won't watch for new posts while it's closed. For email alerts, use a service like <a href="https://f5bot.com">F5Bot</a>.</li>
-      <li>It won't understand sarcasm. It matches phrases, shows you which one it matched, and leaves the judgement to you.</li>
-      <li>It won't find signals in languages other than English. Search and briefs work in any language.</li>
-      <li>It won't tell you what everyone thinks, only what the people who posted wrote.</li>
-      <li>It won't show usernames. They're turned into codes when they arrive, so it can count people without naming them.</li>
-    </ul>
-  </div>
-</div></section>
-<section class="last"><div class="wrap"><h2>No sign-up, no server, no bill.</h2><a class="btn" href="app/">Open Overheard</a></div></section>
+</section>
 </main>
 <footer class="foot-note"><div class="wrap">
   <p><a href="https://github.com/MehulKumars/overheard">Source code</a> under the MIT licence. <a href="privacy.html">Privacy</a>. <a href="https://github.com/MehulKumars/overheard/issues">Report a problem</a>.</p>
-  <p>Overheard is independent. It isn't affiliated with or endorsed by Reddit, YouTube, Google, Hacker News, Stack Exchange, Lemmy or GitHub. You're responsible for following the rules of the sources you use.</p>
+  <p>Overheard is independent and isn't affiliated with any of the services it searches. You're responsible for following their rules.</p>
 </div></footer>
 <script type="module" src="js/landing.js"></script>
 </body>

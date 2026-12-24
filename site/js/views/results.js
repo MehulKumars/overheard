@@ -29,6 +29,9 @@ export default async function view(stage) {
   let detailTurn = 0;
   let lastDraw = 0;
   let wasRunning = running();
+  let drawing = false;
+  let again = false;
+  let cost = 0;
 
   const select = (label, options, key) => h('select', { 'aria-label': label, class: list[key] && key !== 'sort' ? 'on' : '', onchange: (e) => narrow({ [key]: e.target.value }) }, options.map(([v, t]) => h('option', { value: v, selected: v === list[key] }, t)));
 
@@ -128,7 +131,17 @@ export default async function view(stage) {
       const finished = wasRunning && !busy;
       wasRunning = busy;
       // Fresh posts slide in while the top of the list is showing, never under someone reading further down.
-      if (finished) { draw(); if (!app.arg || app.arg === 'overview') showDetail(); } else if (Date.now() - lastDraw > (listed ? 2500 : 600) && side.scrollTop < 200 && itemCount(p) + app.runs.reduce((n, r) => n + r.added, 0)) { lastDraw = Date.now(); draw(); if (!app.arg) showDetail(); }
+      const refresh = async () => {
+        drawing = true;
+        const began = Date.now();
+        try { await draw(); if (!app.arg || app.arg === 'overview') await showDetail(); } finally { drawing = false; cost = Date.now() - began; }
+        // Something may have arrived, or everything may have finished, while this was drawing.
+        if (!running() && again) { again = false; refresh(); }
+      };
+      if (finished) { if (drawing) again = true; else refresh(); return; }
+      const arrived = itemCount(p) + app.runs.reduce((n, r) => n + r.added, 0);
+      // The first posts show at once. After that, the bigger the collection, the longer between refreshes.
+      if (!drawing && arrived && side.scrollTop < 200 && Date.now() - lastDraw > (listed ? Math.max(2500, cost * 8) : 0)) refresh();
     },
   };
   live = api;

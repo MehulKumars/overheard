@@ -62,7 +62,7 @@ export async function reader(el, id, fresh) {
     fill(el, h('article.reader', {},
       h('button.back', { type: 'button', onclick: () => go('results') }, icon('back'), 'Posts'),
       h('header', {},
-        h('p.meta', {}, h('span', {}, [SOURCES[first.src], first.community && first.community !== SOURCES[first.src] ? first.community : ''].filter(Boolean).join(', ')), when(first), post ? points(post) : null),
+        h('p.meta', {}, h('span', {}, [first.src === 'file' && first.community ? '' : SOURCES[first.src], first.community && first.community !== SOURCES[first.src] ? first.community : ''].filter(Boolean).join(', ')), when(first), post ? points(post) : null),
         h('h1', {}, post?.title?.length ? marked(post.title) : t.heading || (post ? null : 'Conversation')),
         post?.text?.length ? h('div.said', { class: passing && !everything ? 'short' : '' }, marked(post.text)) : null,
         h('div.tools-row', {}, post ? keepButton(post) : null, link ? h('a.tool', { href: link, target: '_blank', rel: 'noopener noreferrer nofollow' }, icon('out'), h('span', {}, `Open on ${SOURCES[first.src]}`)) : null)),

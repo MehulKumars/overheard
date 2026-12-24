@@ -132,8 +132,10 @@ fn walk(v: &Value, h: &Hint, out: &mut Sink, thread: &str) {
                 return;
             }
             let mut found = false;
-            for k in ["data", "children", "hits", "items", "posts", "comments", "answers", "results", "replies", "docs", "thread"]
-            {
+            for k in [
+                "data", "children", "hits", "items", "posts", "comments", "answers", "results", "replies", "docs",
+                "thread",
+            ] {
                 if let Some(x) = o.get(k).filter(|x| x.is_object() || x.is_array()) {
                     found = true;
                     walk(x, h, out, thread);
@@ -449,7 +451,15 @@ fn bluesky(v: &Value, h: &Hint, out: &mut Sink) -> Known {
         ["labels", "values"].iter().filter_map(|k| x.get(*k)?.as_array()).flatten().any(|l| {
             matches!(
                 s(l, "val"),
-                "!no-unauthenticated" | "!hide" | "!takedown" | "porn" | "sexual" | "nudity" | "graphic-media" | "gore" | "spam"
+                "!no-unauthenticated"
+                    | "!hide"
+                    | "!takedown"
+                    | "porn"
+                    | "sexual"
+                    | "nudity"
+                    | "graphic-media"
+                    | "gore"
+                    | "spam"
             )
         })
     });
@@ -465,7 +475,9 @@ fn bluesky(v: &Value, h: &Hint, out: &mut Sink) -> Known {
             links.push(s(f, "uri").to_string());
         }
     }
-    if let Some(u) = rec.get("embed").and_then(|e| e.get("external")).map(|e| s(e, "uri")).filter(|u| u.starts_with("http")) {
+    if let Some(u) =
+        rec.get("embed").and_then(|e| e.get("external")).map(|e| s(e, "uri")).filter(|u| u.starts_with("http"))
+    {
         if !links.iter().any(|l| l == u) {
             links.push(u.into());
         }
@@ -509,7 +521,11 @@ fn appstore(v: &Value, h: &Hint, out: &mut Sink) -> Known {
             kind: "comment".into(),
             community: "App Store".into(),
             voice: voice(h.salt, "app", &x.get("author").map(|a| label(a, "name")).unwrap_or_default()),
-            body: if title.is_empty() || text.starts_with(&title) { text } else { format!("{title}{}\n{text}", if ends { "" } else { "." }) },
+            body: if title.is_empty() || text.starts_with(&title) {
+                text
+            } else {
+                format!("{title}{}\n{text}", if ends { "" } else { "." })
+            },
             stars,
             score: label(x, "im:voteSum").parse().unwrap_or(0),
             created: parse_date(&label(x, "updated")).unwrap_or(0),
@@ -1519,7 +1535,10 @@ mod tests {
                 r#","reply":{{"root":{{"uri":"at://did:plc:a/app.bsky.feed.post/one"}},"parent":{{"uri":"at://did:plc:a/app.bsky.feed.post/{p}"}}}}"#
             )
         };
-        let o = run(&format!(r#"{{"posts":[{}],"cursor":"1"}}"#, post("one", "", "Paid by Handshake AI", "")), named("r.json"));
+        let o = run(
+            &format!(r#"{{"posts":[{}],"cursor":"1"}}"#, post("one", "", "Paid by Handshake AI", "")),
+            named("r.json"),
+        );
         assert_eq!((o.docs.len(), o.docs[0].kind.as_str(), o.docs[0].score), (1, "post", 4));
         assert_eq!(o.docs[0].url, "https://bsky.app/profile/did:plc:a/post/one");
         assert!(!serde_json::to_string(&o.docs).unwrap().contains("ann.example"));
@@ -1530,7 +1549,10 @@ mod tests {
             post("three", &under("two"), "Second", "")
         );
         let o = run(&t, named("r.json"));
-        assert_eq!(o.docs.iter().map(|d| d.parent.as_str()).collect::<Vec<_>>(), ["", "bsky:did:plc:a/one", "bsky:did:plc:a/two"]);
+        assert_eq!(
+            o.docs.iter().map(|d| d.parent.as_str()).collect::<Vec<_>>(),
+            ["", "bsky:did:plc:a/one", "bsky:did:plc:a/two"]
+        );
         assert!(o.docs.iter().all(|d| d.thread == "bsky:did:plc:a/one"));
         // Someone who asked not to be shown to people without an account.
         let hidden = post("one", "", "Private-ish", r#","labels":[{"val":"!no-unauthenticated"}]"#);

@@ -30,11 +30,18 @@ async function open({ route, errors = [] } = {}) {
   return { context, page, asked, problems, done: async () => { assert.deepEqual(problems, []); await context.close(); } };
 }
 
-const start = async (page, hash = '#/') => { await page.goto(`${site.url}/app/${hash}`); await page.waitForSelector('#main h1, #main h2, .quote, #words'); };
-const only = async (page, ...names) => { while (await page.locator('.chip input:checked').count()) await page.locator('.chip input:checked').first().uncheck(); for (const n of names) await page.locator('.chip', { hasText: n }).locator('input').check(); };
-const settled = async (page) => { await page.waitForSelector('#head:not([hidden])'); await page.waitForFunction(() => !document.querySelector('.job.running'), null, { timeout: 30000 }); await page.waitForTimeout(150); };
-const headText = async (page) => (await page.locator('#head').innerText()).replace(/\n+/g, '\n');
-const search = async (page) => { await page.click('.searchbox button'); await settled(page); };
+const start = async (page, hash = '#/') => { await page.goto(`${site.url}/app/${hash}`); await page.waitForSelector('#words, .results, .page'); };
+const only = async (page, ...names) => { while (await page.locator('.ask > .platforms input:checked').count()) await page.locator('.ask > .platforms input:checked').first().uncheck(); for (const n of names) await page.locator('.ask > .platforms label', { hasText: n }).locator('input').check(); };
+/** Name a subreddit by hand, once the lookup has finished. */
+const addSub = async (page, name) => { await page.click('.subs button:has-text("Add one")'); await page.fill('.subs input[type=text]', name); await page.press('.subs input[type=text]', 'Enter'); };
+const settled = async (page) => { await page.waitForSelector('.results'); await page.waitForFunction(() => !document.querySelector('.going'), null, { timeout: 40000 }); await page.waitForTimeout(250); };
+const search = async (page, words) => { if (words != null) await page.fill('#words', words); await page.click('.searchbox button'); await settled(page); };
+const rows = (page) => page.locator('.rows a').evaluateAll((all) => all.map((a) => a.innerText.replace(/\s*\n+\s*/g, ' | ')));
+const total = async (page) => Number(/\(([\d,]+)\)/.exec(await page.locator('.narrow option').first().textContent())[1].replaceAll(',', ''));
+const held = (page) => page.evaluate(async () => (await (await import('../js/state.js')).app.engine.call('overview')).items);
+const notes = async (page) => (await page.locator('.notes').innerText()).replace(/\n+/g, ' ');
+const menu = async (page, name, item) => { await page.click(`summary[aria-label="${name}"]`); await page.click(`.menu-list button:has-text("${item}")`); };
+const save = async (page, click) => { const [d] = await Promise.all([page.waitForEvent('download'), click()]); return { name: d.suggestedFilename(), text: await readFile(await d.path(), 'utf8') }; };
 /** Open one file from the first screen and report what the app says about it. */
 const add = async (page, name, body, before) => {
   await page.goto(`${site.url}/app/#/`);
@@ -42,42 +49,191 @@ const add = async (page, name, body, before) => {
   await before?.();
   await page.setInputFiles('#files', { name, mimeType: 'application/octet-stream', buffer: Buffer.isBuffer(body) ? body : Buffer.from(body) });
   await settled(page);
-  return headText(page);
+  return notes(page);
 };
 
-test('the front page marks text as you type, without contacting anyone', async () => {
-  const { page, asked, done } = await open();
+// ---------------------------------------------------------------- the services, imitated
+
+const now = Date.now();
+const days = (n) => new Date(now - n * 864e5).toISOString();
+const uri = (key) => `at://did:plc:${key}/app.bsky.feed.post/${key}`;
+const sky = (key, text, ago, extra = {}) => ({ uri: uri(key), author: { did: `did:plc:${extra.by ?? key}`, handle: `${key}.secret` }, record: { text, createdAt: days(ago), ...(extra.reply ? { reply: extra.reply } : {}) }, likeCount: extra.likes ?? 0, replyCount: extra.replies ?? 0 });
+const reviews = { feed: { entry: [['1', 'Fake Job Ads', 'Half of these are scams', 2], ['5', 'Great', 'Got an internship', 3]].map(([stars, t, c, d], i) => ({ author: { name: { label: `r${i}` } }, updated: { label: days(d) }, 'im:rating': { label: stars }, id: { label: `${i}` }, title: { label: t }, content: { label: c } })) } };
+
+/** "handshake ai", as the real services answer it: a few real mentions among many posts on handshakes and on AI. */
+function handshake(u) {
+  if (u.host === 'api.bsky.app') {
+    if (u.pathname.endsWith('getPostThread')) {
+      const top = { uri: uri('one') };
+      return { thread: { post: sky('one', 'Handshake AI still hasn\'t paid me', 1, { replies: 2 }), replies: [{ post: sky('two', 'Same here, two weeks', 0.5, { reply: { root: top, parent: top } }), replies: [{ post: sky('three', 'Email them, it worked for me', 0.2, { reply: { root: top, parent: { uri: uri('two') } } }), replies: [] }] }] } };
+    }
+    return u.searchParams.get('q') === '"handshake ai"' ? { posts: [sky('one', 'Handshake AI still hasn\'t paid me', 1, { replies: 2 }), ...[1, 2, 3, 4].map((i) => sky(`ad${i}`, `Job ${i} at Handshake AI, apply now`, 3 + i, { by: 'robot' }))] } : { posts: [] };
+  }
+  if (u.host === 'hn.algolia.com') {
+    if (u.pathname.includes('/items/')) return { id: 50, type: 'story', title: 'Who is hiring?', text: 'Post your jobs', points: 300, author: 'x', created_at_i: now / 1000 - 864e4, story_id: 50, children: [{ id: 51, type: 'comment', text: 'Avoid Handshake AI', author: 'y', parent_id: 50, story_id: 50, created_at_i: now / 1000 - 864e3, children: [] }, ...[52, 53, 54].map((id) => ({ id, type: 'comment', text: 'We need a baker', author: 'z', parent_id: 50, story_id: 50, created_at_i: now / 1000 - 864e3, children: [] }))] };
+    if (u.pathname.endsWith('search_by_date')) return { nbPages: 1, hits: u.searchParams.get('query') === '"handshake ai"' ? [{ objectID: '51', _tags: ['comment'], story_id: 50, story_title: 'Who is hiring?', comment_text: 'Avoid Handshake AI', author: 'y', parent_id: 50, created_at_i: now / 1000 - 864e3 }] : [] };
+    return { nbPages: 1, hits: [['60', 'The TLS handshake, explained by an AI'], ['61', 'AI models keep getting better']].map(([objectID, title]) => ({ objectID, _tags: ['story'], title, points: 900, author: 'q', num_comments: 0, created_at_i: now / 1000 - 5e6 })) };
+  }
+  if (u.host === 'itunes.apple.com') return u.pathname === '/search' ? { results: u.searchParams.get('term') === 'handshake' ? [{ trackId: 7, trackName: 'Handshake: Jobs & Careers', userRatingCount: 9000, trackViewUrl: 'https://apps.apple.com/us/app/id7?uo=4' }, { trackId: 8, trackName: 'Handshakes Wallpaper', userRatingCount: 90000 }] : [] } : reviews;
+  if (u.host.startsWith('arctic')) return { status: 500, body: { data: null, error: 'Technical difficulties' } };
+  return { posts: [], comments: [] };
+}
+
+// ---------------------------------------------------------------- tests
+
+test('the front page starts a search, and a link from elsewhere can\'t', async () => {
+  const { page, asked, done } = await open({ errors: ['Failed to load resource'], route: handshake });
   await page.goto(site.url);
-  await page.fill('.live textarea', 'Is there a way to stop it? It keeps crashing.');
-  await page.waitForSelector('.live mark.complaint');
-  assert.equal(await page.locator('.live mark.request').innerText(), 'Is there a way');
-  assert.equal(await page.locator('.tally .pen-complaint b').innerText(), '1');
+  assert.deepEqual(asked, []);
+  await page.fill('#ask', 'handshake ai');
+  await page.click('.searchbox button');
+  await page.waitForURL(/\/app\//);
+  await settled(page);
+  assert.equal(await page.inputValue('#q'), 'handshake ai');
+  assert.equal(await total(page), 4);
+  const before = asked.length;
+  await page.goto('about:blank');
+  await page.goto(`${site.url}/app/?q=something#/search/something`);
+  await page.waitForSelector('#words');
+  await page.waitForTimeout(300);
+  assert.ok(asked.slice(before).every((u) => u.includes('subreddit=AskReddit')), 'only the archive check may run');
+  await done();
+});
+
+test('a name finds that name, newest first, not posts that share its words', async () => {
+  const { page, asked, done } = await open({ errors: ['Failed to load resource'], route: handshake });
+  await start(page);
+  await search(page, 'handshake ai');
+  const list = await rows(page);
+  assert.equal(list.length, 4);
+  assert.match(list[0], /^Bluesky \| (yesterday|24 h ago|1 days ago) \| Handshake AI still hasn't paid me \| 2 replies$/);
+  assert.match(list[1], /^App Store \| 2 days ago \| Handshake: Jobs & Careers \| 2 recent reviews, 3.0 out of 5 on average\.$/);
+  // One account posting over and over takes one row.
+  assert.match(list[2], /^Bluesky \| 4 days ago \| Job 1 at Handshake AI/);
+  assert.equal(await page.locator('.same').innerText(), '3 more from this account');
+  assert.match(list[3], /^Hacker News \| .* \| Who is hiring\? \| Avoid Handshake AI/);
+  assert.equal(await page.locator('.rows mark').first().innerText(), 'Handshake AI');
+  assert.ok(!list.join().includes('TLS') && !list.join().includes('models'));
+  // What was left out is mentioned, and one click away.
+  await page.click('.foot button:has-text("Show it")');
+  await page.waitForFunction(() => document.querySelectorAll('.rows a').length === 5);
+  assert.ok((await rows(page)).join().includes('TLS handshake'));
+  await page.click('.foot button:has-text("Hide them")');
+  await page.waitForFunction(() => document.querySelectorAll('.rows a').length === 4);
+  await page.click('.same');
+  await page.waitForFunction(() => document.querySelectorAll('.rows a').length === 4 && !document.querySelector('.same'));
+  await page.click('.chip');
+  // It asks each service for the exact name, and for recent posts only.
+  assert.ok(asked.some((u) => u.includes('searchPosts') && u.includes('q=%22handshake+ai%22') && u.includes('since=')));
+  assert.ok(asked.some((u) => u.includes('algolia') && u.includes('typoTolerance=false') && u.includes('created_at_i')));
+  assert.ok((await page.content()).includes('.secret') === false, 'handles must not appear');
+  await done();
+});
+
+test('when Reddit is out of reach, it says so and links to the same search there', async () => {
+  const { page, done } = await open({ errors: ['Failed to load resource'], route: handshake });
+  await start(page);
+  await page.waitForSelector('text=Reddit can\'t be searched from here right now.');
+  await search(page, 'handshake ai');
+  assert.match(await notes(page), /Reddit posts are missing, because the archive this reads them from isn't answering\. Search on Reddit/);
+  assert.equal(await page.locator('.trouble a').getAttribute('href'), 'https://www.reddit.com/search/?q=%22handshake+ai%22&sort=new');
+  await page.click('.trouble button');
+  assert.equal(await page.locator('.trouble').count(), 0);
+  await page.goto(`${site.url}/app/#/settings`);
+  await page.click('#check');
+  await page.waitForSelector('text=The Reddit archive is down right now and says “Technical difficulties”.', { timeout: 8000 });
+  await done();
+});
+
+test('a conversation opens beside the list, nested, and fetches what was missing', async () => {
+  const { page, asked, done } = await open({ errors: ['Failed to load resource'], route: handshake });
+  await start(page);
+  await search(page, 'handshake ai');
+  await page.locator('.rows a').first().click();
+  await page.waitForSelector('.reply .reply');
+  assert.equal(await page.locator('.reply .reply .said').innerText().then((t) => t.split('\n')[0]), 'Email them, it worked for me');
+  assert.equal(await page.locator('.rows a[aria-current]').count(), 1);
+  await page.locator('.reply summary').first().click();
+  assert.equal(await page.locator('.reply .reply').first().isVisible(), false);
+  // A passing mention: fetch the thread it sits in, but show the part that matters.
+  assert.ok(!asked.some((u) => u.includes('/items/50')));
+  await page.locator('.rows a', { hasText: 'Who is hiring?' }).click();
+  await page.waitForSelector('text=Where it mentions “handshake ai”');
+  await page.waitForSelector('button:has-text("Show all 4 replies")');
+  assert.equal(await page.locator('.reply').count(), 1);
+  assert.match(await page.locator('.reader h1').innerText(), /Who is hiring/);
+  await page.click('button:has-text("Show all 4 replies")');
+  await page.waitForFunction(() => document.querySelectorAll('.reply').length === 4);
+  // The unrelated replies that came with it don't leak into the list.
+  assert.equal(await total(page), 4);
+  await page.goBack();
+  await page.waitForSelector('.reply .reply, .reader');
+  assert.match(await page.locator('.reader').innerText(), /still hasn't paid me/);
+  await done();
+});
+
+test('the overview sums it up, and clicking it narrows the list', async () => {
+  const { page, asked, done } = await open();
+  await start(page, '#/sample');
+  await page.waitForSelector('.overview .saying');
+  const first = page.locator('.saying button').first();
+  const kind = (await first.locator('b').innerText()).trim();
+  const all = await total(page);
+  await first.click();
+  await page.waitForSelector('.chip');
+  assert.equal(await page.locator('.chip').innerText(), kind);
+  assert.ok((await total(page)) < all);
+  await page.click('.chip');
+  await page.waitForFunction((n) => document.querySelector('.narrow option').textContent.includes(`(${n})`), all);
+  await page.locator('.words button').first().click();
+  await page.waitForSelector('.chip');
+  await page.click('.chip');
+  await page.fill('#filter', 'zzzzzz');
+  await page.waitForSelector('text=No posts fit those choices.');
+  await page.click('button:has-text("Show everything")');
+  await page.waitForSelector('.rows a');
+  await page.click('summary:has-text("Compare names")');
+  await page.waitForSelector('.compare td:text-is("Quillo")');
   assert.deepEqual(asked, []);
   await done();
 });
 
-test('the example opens every screen without errors, at desktop and phone width', async () => {
-  const { page, asked, done } = await open();
+test('every screen works at desktop and phone width', async () => {
+  const { page, done } = await open({ errors: ['Failed to load resource'], route: handshake });
   await start(page, '#/sample');
-  await page.waitForSelector('.quote');
-  for (const width of [2560, 1280, 360]) {
+  await page.waitForSelector('.rows a');
+  const thread = await page.locator('.rows a').first().getAttribute('href');
+  for (const width of [2560, 1280, 700, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const v of ['posts', 'highlights', 'themes', 'trends', 'compare', 'places', 'brief', 'add', 'video', 'settings', '']) {
-      await page.goto(`${site.url}/app/#/${v}`);
+    for (const v of ['#/results', '#/results/overview', thread, '#/report', '#/video', '#/settings', '#/']) {
+      await page.goto(`${site.url}/app/${v}`);
       await page.waitForFunction(() => !document.querySelector('#main').classList.contains('busy'));
-      await page.waitForTimeout(80);
+      await page.waitForTimeout(120);
       assert.equal(await page.locator('text=couldn\'t open').count(), 0, v);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${v} scrolls sideways at ${width}px`);
-      const middle = await page.evaluate(() => { const b = document.querySelector('#main').getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - document.documentElement.clientWidth / 2); });
-      assert.ok(middle < 2, `${v} is off centre at ${width}px`);
     }
   }
-  assert.deepEqual(asked, []);
+  // On a phone, one thing at a time: the list, then the conversation, then back.
+  await page.goto(`${site.url}/app/#/results`);
+  await page.waitForSelector('.rows a');
+  assert.equal(await page.locator('.detail').isVisible(), false);
+  await page.locator('.rows a').first().click();
+  await page.waitForSelector('.reader');
+  assert.equal(await page.locator('.side').isVisible(), false);
+  await page.click('.back');
+  await page.waitForSelector('.side:visible');
+  await page.click('.switcher a:has-text("Overview")');
+  await page.waitForSelector('.overview:visible');
+  // Older bookmarks still lead somewhere sensible.
+  await page.goto(`${site.url}/app/#/highlights`);
+  await page.waitForSelector('.rows a');
+  await page.goto(`${site.url}/app/#/brief`);
+  await page.waitForSelector('.md blockquote');
   await done();
 });
 
 test('the first screen says what is missing instead of failing later', async () => {
-  const { page, done } = await open({ route: () => ({ data: [] }) });
+  const { page, done } = await open({ route: () => ({ data: [{ created_utc: now / 1000 }] }) });
   await start(page);
   const problem = () => page.locator('.problem').innerText();
   await page.click('.searchbox button');
@@ -85,45 +241,20 @@ test('the first screen says what is missing instead of failing later', async () 
   await page.fill('#words', 'sync');
   await only(page);
   await page.click('.searchbox button');
-  assert.equal(await problem(), 'Pick at least one platform.');
-  await only(page, 'Reddit');
+  assert.equal(await problem(), 'Choose at least one platform.');
+  await page.click('button:has-text("Get whole subreddits")');
   await page.click('.searchbox button');
-  assert.equal(await problem(), 'Name at least one subreddit to search, or turn Reddit off.');
-  await page.click('button:has-text("Whole subreddit")');
-  await page.click('button:has-text("Get this subreddit")');
-  assert.equal(await problem(), 'Type the name of a subreddit.');
+  assert.equal(await problem(), 'Type a topic, or the name of a subreddit.');
+  await page.click('button:has-text("Search everywhere instead")');
+  // YouTube asks for its key at the moment it's switched on.
+  await page.locator('.ask > .platforms label', { hasText: 'YouTube' }).click();
+  await page.waitForSelector('dialog:has-text("Connect YouTube")');
+  await page.click('dialog button:has-text("Cancel")');
+  await page.waitForFunction(() => ![...document.querySelectorAll('.ask > .platforms label')].find((l) => l.innerText === 'YouTube').firstChild.checked);
   await done();
 });
 
-test('Reddit search: pages through posts, reads replies, and survives a reload', async () => {
-  const { page, asked, done } = await open({ route: (u) => {
-    if (u.pathname.endsWith('/posts/search')) {
-      if (u.searchParams.get('subreddit') === 'AskReddit') return { data: [post('q', 'x')] };
-      const before = Number(u.searchParams.get('before')) || 0;
-      if (!before) return { data: Array.from({ length: 100 }, (_, i) => post(`a${i}`, `Post number ${i} about sync`, { created_utc: 1750009999 - i, num_comments: i < 10 ? 2 : 0 })) };
-      return { data: [post('zz', 'An older post', { num_comments: 0 })] };
-    }
-    if (u.pathname.endsWith('/comments/tree')) { const id = u.searchParams.get('link_id'); return { data: [{ kind: 't1', data: { id: `c${id}`, body: 'It keeps losing my notes.', link_id: `t3_${id}`, parent_id: `t3_${id}`, score: 5, author: 'someone', created_utc: 1750010000, replies: { kind: 'Listing', data: { children: [{ kind: 't1', data: { id: `d${id}`, body: '[removed]', link_id: `t3_${id}`, author: 'x', created_utc: 1750010001 } }] } } } }] }; }
-    return { data: [] };
-  } });
-  await start(page);
-  await only(page, 'Reddit');
-  await page.fill('#words', 'sync');
-  await page.fill('#subs', 'r/NoteTaking');
-  await search(page);
-  assert.match(await headText(page), /^sync\n111 posts and replies from Reddit/);
-  assert.ok(asked.some((u) => u.includes('subreddit=NoteTaking') && u.includes('query=sync')));
-  assert.ok(asked.some((u) => u.includes(`before=${1750009999 - 99}`)));
-  await page.reload();
-  await page.waitForSelector('.quote');
-  assert.match(await headText(page), /111 posts and replies/);
-  await page.fill('#filter', '"losing my notes"');
-  await page.waitForSelector('.quote mark.match');
-  assert.match(await page.locator('#main summary').first().innerText(), /^10 results from 1 person/);
-  assert.equal((await page.content()).includes('someone'), false, 'usernames must not appear');
-  await done();
-});
-
+const stamp = (x) => (/^\d+$/.test(x) ? Number(x) : Date.parse(x) / 1000);
 /** A small subreddit: 230 posts, each with a chain of three replies, served by date like the real archive. */
 function subreddit() {
   const now = Math.floor(Date.now() / 1000) - 1000;
@@ -131,9 +262,12 @@ function subreddit() {
   const comments = posts.flatMap((p, i) => [0, 1, 2].map((d) => ({ id: `c${i}_${d}`, body: `Level ${d + 1} on post ${i}`, link_id: `t3_${p.id}`, parent_id: d ? `t1_c${i}_${d - 1}` : `t3_${p.id}`, subreddit: 'NoteTaking', score: 3 - d, author: `a${d}`, created_utc: p.created_utc + 100 + d })));
   const older = post('old1', 'An older post', { created_utc: now - 9e6 });
   comments.push({ id: 'late', body: 'Late reply', link_id: 't3_old1', parent_id: 't3_old1', subreddit: 'NoteTaking', score: 1, author: 'z', created_utc: now });
-  const page = (rows, u) => ({ data: rows.filter((r) => r.created_utc < Number(u.searchParams.get('before'))).sort((a, b) => b.created_utc - a.created_utc).slice(0, 120) });
+  const page = (rows, u) => ({ data: rows.filter((r) => r.created_utc < Number(u.searchParams.get('before')) && r.created_utc > stamp(u.searchParams.get('after'))).sort((a, b) => b.created_utc - a.created_utc).slice(0, 120) });
   return (u) => {
-    if (u.pathname.endsWith('/subreddits/search')) return { data: u.searchParams.get('subreddit') === 'nope' ? [] : [{ display_name: 'NoteTaking', created_utc: now - 1e7 }] };
+    const q = u.searchParams;
+    if (u.pathname.endsWith('/subreddits/search') && q.has('subreddit_prefix')) return { data: { joinnote: [{ display_name: 'JoinNoteTaking', subscribers: 4100 }], note: [{ display_name: 'notebooks', subscribers: 99000 }, { display_name: 'Notes_NSFW', subscribers: 5e6, over18: true }] }[q.get('subreddit_prefix')] ?? [] };
+    if (u.pathname.endsWith('/subreddits/search')) return { data: q.get('subreddit') === 'nope' ? [] : [{ display_name: q.get('subreddit'), created_utc: now - 1e7 }] };
+    if (q.get('subreddit') === 'notebooks') return u.pathname.endsWith('/posts/search') ? { data: q.get('query') === 'note taking' ? [post('nb', 'Best paper for note taking?', { subreddit: 'notebooks', num_comments: 1, created_utc: now - 5000 })] : [] } : { data: [] };
     if (u.searchParams.get('subreddit') === 'AskReddit') return { data: [older] };
     if (u.pathname.endsWith('/posts/search')) return page(posts, u);
     if (u.pathname.endsWith('/comments/search')) return page(comments, u);
@@ -142,183 +276,218 @@ function subreddit() {
   };
 }
 
-test('a whole subreddit: every post, every reply, and replies to replies', async () => {
+test('subreddits are found while typing, the obvious one is picked, and picking decides what is fetched', async () => {
   const { page, asked, done } = await open({ route: subreddit() });
   await start(page);
-  await page.click('button:has-text("Whole subreddit")');
+  await only(page, 'Reddit');
+  await page.fill('#words', 'note taking');
+  await page.waitForSelector('.subs label');
+  const subs = page.locator('.subs label');
+  assert.deepEqual(await subs.allInnerTexts(), ['r/JoinNoteTaking 4.1K', 'r/notebooks 99K']);
+  assert.deepEqual(await page.locator('.subs label:has(input:checked)').allInnerTexts(), ['r/JoinNoteTaking 4.1K']);
+  await subs.nth(1).click();
+  await search(page);
+  // Everything from the subreddit named after the search, though none of its posts repeat the name.
+  assert.equal(await total(page), 232);
+  assert.ok(asked.some((u) => u.includes('/comments/search') && u.includes('subreddit=JoinNoteTaking')));
+  // Only the mentions from the other one.
+  assert.ok(asked.filter((u) => u.includes('/posts/search') && u.includes('subreddit=notebooks')).every((u) => u.includes('query=note+taking')));
+  assert.equal((await page.content()).includes('u_p1'), false, 'usernames must not appear');
+  await page.reload();
+  await page.waitForSelector('.rows a');
+  assert.equal(await total(page), 232);
+  // Someone in a hurry gets the same subreddit picked for them, and can add the other afterwards.
+  await page.click('.brand');
+  await page.fill('#words', 'note taking');
+  await page.waitForSelector('.subs label');
+  await page.evaluate(async () => { (await import('../js/search.js')).form.picks.state = 'looking'; });
+  await search(page);
+  assert.equal(await total(page), 231);
+  await page.click('.words button:has-text("r/notebooks")');
+  await page.waitForFunction(() => document.querySelector('.narrow option').textContent.includes('(232)'));
+  await done();
+});
+
+test('whole subreddits: every post, every reply, and replies to replies', async () => {
+  const { page, asked, done } = await open({ route: subreddit() });
+  await start(page);
+  await page.click('button:has-text("Get whole subreddits")');
   await page.fill('#whole', 'https://www.reddit.com/r/NoteTaking/');
-  await page.click('button:has-text("Get this subreddit")');
+  await page.selectOption('select[aria-label="How far back"]', '');
+  await page.click('.searchbox button');
   await settled(page);
+  assert.equal(await page.inputValue('#q'), 'r/NoteTaking');
   // 230 posts, 690 replies, one late reply and the older post it belongs to.
-  assert.match(await headText(page), /^r\/NoteTaking\n922 posts and replies from Reddit/);
+  assert.equal(await held(page), 922);
+  assert.equal(await total(page), 231);
   assert.ok(asked.some((u) => u.includes('/posts/ids?ids=old1')));
-  assert.match(await page.locator('#main summary').first().innerText(), /^231 posts/);
-  const first = page.locator('.quote', { hasText: 'Post 7' }).first();
-  await page.selectOption('select[aria-label="Order"]', 'newest');
-  await page.waitForFunction(() => document.querySelector('.quote h2')?.innerText === 'Post 0');
-  await first.locator('button:has-text("Show 3 replies")').click();
-  assert.equal(await first.locator('.reply .reply .reply .said').innerText(), 'Level 3 on post 7');
-  await first.locator('.reply summary').first().click();
-  assert.equal(await first.locator('.reply .reply').first().isVisible(), false);
-  await page.click('summary:has-text("Download")');
-  const [d] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Posts with all their replies")')]);
-  const text = await readFile(await d.path(), 'utf8');
+  assert.match((await rows(page))[0], /Post 0/);
+  await page.locator('.rows a', { hasText: 'Post 7' }).first().click();
+  await page.waitForSelector('.reply .reply .reply');
+  assert.equal((await page.locator('.reply .reply .reply .said').innerText()).split('\n')[0], 'Level 3 on post 7');
+  const { text } = await save(page, () => menu(page, 'Export', 'Conversations with replies'));
   assert.match(text, /\n- \(3\) Level 1 on post 7\n {2}- \(2\) Level 2 on post 7\n {4}- \(1\) Level 3 on post 7\n/);
   assert.equal((text.match(/\n## /g) ?? []).length, 231);
-  await page.goto(`${site.url}/app/#/`);
-  await page.click('button:has-text("Whole subreddit")');
-  await page.fill('#whole', 'nope');
-  await page.click('button:has-text("Get this subreddit")');
+  // Typing r/name into the ordinary search box does the same thing.
+  await page.fill('#q', 'r/nope');
+  await page.press('#q', 'Enter');
   await page.waitForSelector('text=The archive doesn\'t have a subreddit called r/nope.');
   await done();
 });
 
+test('whole subreddits: pick from a topic, between two dates', async () => {
+  const { page, done } = await open({ route: subreddit() });
+  await start(page);
+  await page.click('button:has-text("Get whole subreddits")');
+  await page.fill('#whole', 'note taking');
+  await page.waitForSelector('.subs label:has(input:checked)');
+  await page.selectOption('select[aria-label="How far back"]', 'pick');
+  await page.fill('.date >> nth=0 >> input', days(4).slice(0, 10));
+  await page.fill('.date >> nth=1 >> input', days(3).slice(0, 10));
+  await page.click('.searchbox button');
+  await settled(page);
+  assert.equal(await page.inputValue('#q'), 'r/JoinNoteTaking');
+  // One post every 50 minutes, so two whole days hold 57 or 58. A reply at the edge can bring its post along.
+  const n = await total(page);
+  assert.ok(n >= 57 && n <= 59, `${n} posts in two days`);
+  await done();
+});
+
 test('a whole Lemmy community keeps its nesting and respects the period', async () => {
-  const at = (daysAgo) => new Date(Date.now() - daysAgo * 864e5).toISOString();
   const base = { creator: { name: 'c', actor_id: 'https://lemmy.world/u/c' }, community: { name: 'tech', actor_id: 'https://lemmy.world/c/tech' } };
-  const p = (id, days) => ({ id, name: `Lemmy post ${id}`, published: at(days), ap_id: `https://lemmy.world/post/${id}` });
+  const p = (id, d) => ({ id, name: `Lemmy post ${id}`, published: days(d), ap_id: `https://lemmy.world/post/${id}` });
   const { page, asked, done } = await open({ route: (u) => {
-    if (u.host !== 'lemmy.world') return { data: [] };
+    if (u.host !== 'lemmy.world') return { data: [{ created_utc: now / 1000 }] };
     if (u.pathname.endsWith('/post/list')) return { posts: [{ ...base, post: p(1, 2), counts: { score: 4, comments: 2 } }, { ...base, post: p(2, 400), counts: { score: 1, comments: 0 } }] };
-    if (u.pathname.endsWith('/comment/list')) return { comments: [{ ...base, post: p(1, 2), comment: { id: 11, content: 'Answer to the answer', path: '0.10.11', published: at(1), ap_id: 'https://lemmy.world/comment/11' }, counts: { score: 1, child_count: 0 } }, { ...base, post: p(1, 2), comment: { id: 10, content: 'An answer', path: '0.10', published: at(1.5), ap_id: 'https://lemmy.world/comment/10' }, counts: { score: 2, child_count: 1 } }] };
+    if (u.pathname.endsWith('/comment/list')) return { comments: [{ ...base, post: p(1, 2), comment: { id: 11, content: 'Answer to the answer', path: '0.10.11', published: days(1), ap_id: 'https://lemmy.world/comment/11' }, counts: { score: 1, child_count: 0 } }, { ...base, post: p(1, 2), comment: { id: 10, content: 'An answer', path: '0.10', published: days(1.5), ap_id: 'https://lemmy.world/comment/10' }, counts: { score: 2, child_count: 1 } }] };
     return null;
   } });
   await start(page);
-  await page.click('button:has-text("Whole subreddit")');
-  await page.locator('.chip', { hasText: 'Lemmy' }).click();
-  await page.fill('#whole', '!tech@lemmy.world');
-  await page.click('button:has-text("Get this community")');
-  await settled(page);
-  assert.match(await headText(page), /^tech@lemmy.world\n3 posts and replies from Lemmy/);
+  await search(page, '!tech@lemmy.world');
+  assert.equal(await page.inputValue('#q'), 'tech@lemmy.world');
+  assert.equal(await held(page), 3);
   assert.ok(asked.some((u) => u.includes('community_name=tech%40lemmy.world')));
-  await page.click('button:has-text("Show 2 replies")');
-  assert.equal(await page.locator('.reply .reply .said').innerText(), 'Answer to the answer');
+  await page.locator('.rows a').click();
+  await page.waitForSelector('.reply .reply');
+  assert.equal((await page.locator('.reply .reply .said').innerText()).split('\n')[0], 'Answer to the answer');
   await done();
 });
 
 test('the other sources each deliver', async () => {
   const { page, asked, done } = await open({ route: (u) => {
-    if (u.host === 'hn.algolia.com') return u.pathname.includes('/items/') ? { id: 1, type: 'story', created_at_i: 1750000000, title: 'Story', points: 9, author: 'a', children: [{ id: 2, type: 'comment', created_at_i: 1750000001, author: 'b', text: '<p>I switched from X to Y</p>', story_id: 1, parent_id: 1, children: [] }] } : { hits: [{ objectID: '1', _tags: ['story'], title: 'Story', points: 9, num_comments: 1, author: 'a', created_at_i: 1750000000, url: 'https://ex.org' }], nbPages: 1 };
-    if (u.host === 'api.stackexchange.com') return u.pathname.includes('/answers') ? { items: [{ answer_id: 8, question_id: 7, body: '<p>Use the workaround</p>', score: 3, creation_date: 1750000000, owner: { display_name: 'x' } }], has_more: false } : { items: [{ question_id: 7, title: 'How &quot;to&quot;', body: '<p>q</p>', score: 1, answer_count: 1, creation_date: 1750000000, link: 'https://stackoverflow.com/questions/7/how', owner: { display_name: 'y' } }], has_more: false };
-    if (u.host === 'lemmy.world') { const p = { post: { id: 5, name: 'A post', published: '2025-06-01T00:00:00Z', ap_id: 'https://lemmy.world/post/5' }, creator: { name: 'c', actor_id: 'https://lemmy.world/u/c' }, community: { name: 'tech', actor_id: 'https://lemmy.world/c/tech' }, counts: { score: 4, comments: 1 } }; return u.pathname.endsWith('/comment/list') ? { comments: [{ ...p, comment: { id: 6, content: 'Too expensive', published: '2025-06-01T01:00:00Z', ap_id: 'https://lemmy.world/comment/6' }, counts: { score: 2, child_count: 0 } }] } : u.searchParams.get('type_') === 'Posts' ? { posts: [p], comments: [] } : { posts: [], comments: [] }; }
-    if (u.host === 'api.github.com') return u.pathname.includes('/comments') ? [{ html_url: 'https://github.com/a/b/issues/3#issuecomment-1', id: 1, body: 'Same here', user: { login: 'q' }, created_at: '2025-06-01T00:00:00Z' }] : { items: [{ html_url: 'https://github.com/a/b/issues/3', number: 3, title: 'Crash on start', body: 'It keeps crashing', user: { login: 'u' }, comments: 1, comments_url: 'https://api.github.com/repos/a/b/issues/3/comments', created_at: '2025-06-01T00:00:00Z' }] };
-    return null;
+    if (u.host === 'hn.algolia.com') return u.pathname.includes('/items/') ? { id: 1, type: 'story', created_at_i: 1790000000, title: 'A thing', points: 9, author: 'a', children: [{ id: 2, type: 'comment', created_at_i: 1790000001, author: 'b', text: '<p>I switched from X to Y</p>', story_id: 1, parent_id: 1, children: [] }] } : { hits: [{ objectID: '1', _tags: ['story'], title: 'A thing', points: 9, num_comments: 1, author: 'a', created_at_i: 1790000000, url: 'https://ex.org' }], nbPages: 1 };
+    if (u.host === 'api.stackexchange.com') return u.pathname.includes('/answers') ? { items: [{ answer_id: 8, question_id: 7, body: '<p>Use the workaround</p>', score: 3, creation_date: 1790000000, owner: { display_name: 'x' } }], has_more: false } : { items: [{ question_id: 7, title: 'How does &quot;thing&quot; work', body: '<p>q</p>', score: 1, answer_count: 1, creation_date: 1790000000, link: 'https://stackoverflow.com/questions/7/how', owner: { display_name: 'y' } }], has_more: false };
+    if (u.host === 'lemmy.world') { const p = { post: { id: 5, name: 'My thing', published: days(9), ap_id: 'https://lemmy.world/post/5' }, creator: { name: 'c', actor_id: 'https://lemmy.world/u/c' }, community: { name: 'tech', actor_id: 'https://lemmy.world/c/tech' }, counts: { score: 4, comments: 1 } }; return u.pathname.endsWith('/comment/list') ? { comments: [{ ...p, comment: { id: 6, content: 'Too expensive', published: days(8), ap_id: 'https://lemmy.world/comment/6' }, counts: { score: 2, child_count: 0 } }] } : u.searchParams.get('type_') === 'Posts' ? { posts: [p], comments: [] } : { posts: [], comments: [] }; }
+    if (u.host === 'api.github.com') return u.pathname.includes('/comments') ? [{ html_url: 'https://github.com/a/b/issues/3#issuecomment-1', id: 1, body: 'Same here', user: { login: 'q' }, created_at: days(3) }] : { items: [{ html_url: 'https://github.com/a/b/issues/3', number: 3, title: 'Thing crashes on start', body: 'It keeps crashing', user: { login: 'u' }, comments: 1, comments_url: 'x', created_at: days(4) }] };
+    return { data: [{ created_utc: now / 1000 }] };
   } });
   await start(page);
-  await page.fill('#words', 'thing');
   await only(page, 'Hacker News', 'Stack Exchange', 'Lemmy', 'GitHub');
-  await search(page);
-  assert.match(await headText(page), /^thing\n8 posts and replies from .*Hacker News/);
-  assert.ok(asked.some((u) => u.includes('repo') === false && u.includes('is%3Aissue')));
-  await page.goto(`${site.url}/app/#/compare`);
-  await page.fill('#c-0', 'X'); await page.fill('#c-1', 'Y');
-  await page.click('button:text-is("Compare")');
-  await page.waitForSelector('text=X to Y');
+  await search(page, 'thing');
+  assert.equal(await held(page), 8);
+  assert.equal(await total(page), 4);
+  assert.ok(asked.some((u) => u.includes('is%3Aissue')) && asked.some((u) => u.includes('/repos/a/b/issues/3/comments')));
+  await page.selectOption('select[aria-label="Platform"]', 'github');
+  await page.waitForFunction(() => document.querySelectorAll('.rows a').length === 1);
+  assert.match((await rows(page))[0], /^a\/b \| 4 days ago \| Thing crashes on start/);
   await done();
 });
 
 test('YouTube: needs a key, keeps it private, stays out of the counts', async () => {
-  const { page, asked, done } = await open({ route: (u) => u.pathname.endsWith('/videos') ? { items: [{ kind: 'youtube#video', id: 'dQw4w9WgXcQ', snippet: { title: 'A video', channelTitle: 'Chan', description: 'd', publishedAt: '2025-01-01T00:00:00Z' }, statistics: { commentCount: '1' } }] }
-    : u.pathname.endsWith('/commentThreads') ? { items: [{ kind: 'youtube#commentThread', id: 'T', snippet: { videoId: 'dQw4w9WgXcQ', totalReplyCount: 0, topLevelComment: { kind: 'youtube#comment', id: 'T', snippet: { videoId: 'dQw4w9WgXcQ', textOriginal: 'This drives me crazy <img src=x onerror=alert(1)>', likeCount: 2, publishedAt: '2025-01-02T00:00:00Z', authorDisplayName: '@who' } } } }] } : null });
+  const { page, asked, done } = await open({ route: (u) => u.host !== 'www.googleapis.com' ? { data: [{ created_utc: now / 1000 }] }
+    : u.pathname.endsWith('/videos') ? { items: [{ kind: 'youtube#video', id: 'dQw4w9WgXcQ', snippet: { title: 'A video', channelTitle: 'Chan', description: 'd', publishedAt: days(9) }, statistics: { commentCount: '1' } }] }
+      : u.pathname.endsWith('/commentThreads') ? { items: [{ kind: 'youtube#commentThread', id: 'T', snippet: { videoId: 'dQw4w9WgXcQ', totalReplyCount: 0, topLevelComment: { kind: 'youtube#comment', id: 'T', snippet: { videoId: 'dQw4w9WgXcQ', textOriginal: 'This drives me crazy <img src=x onerror=alert(1)>', likeCount: 2, publishedAt: days(8), authorDisplayName: '@who' } } } }] } : null });
   await start(page);
-  await only(page, 'YouTube');
-  await page.fill('#words', 'reviews');
-  await search(page);
-  assert.match(await headText(page), /YouTube needs your free API key/);
-  await page.click('text=New search');
+  await only(page);
+  await page.locator('.ask > .platforms label', { hasText: 'YouTube' }).click();
   await page.fill('#yt-key', 'AIzaTEST');
-  await page.click('text=Save key');
+  await page.click('dialog button:has-text("Connect")');
+  await page.waitForFunction(() => document.querySelector('.ask > .platforms input:checked'));
+  await page.click('button:has-text("More options")');
   await page.fill('#videos', 'https://youtu.be/dQw4w9WgXcQ');
-  await search(page);
-  assert.match(await headText(page), /2 posts and replies from YouTube/);
-  assert.ok(asked.every((u) => u.startsWith('https://www.googleapis.com/')));
-  await page.fill('#filter', 'crazy');
-  await page.waitForSelector('.quote mark.match');
-  assert.match(await page.locator('.quote .said').first().innerText(), /<img src=x onerror=alert\(1\)>/);
-  await page.goto(`${site.url}/app/#/highlights`);
-  await page.waitForSelector('.pens');
-  assert.equal(await page.locator('.pen-complaint b').innerText(), '0');
+  await search(page, 'crazy');
+  assert.equal(await held(page), 2);
+  assert.ok(asked.filter((u) => u.includes('AIzaTEST')).every((u) => u.startsWith('https://www.googleapis.com/')));
+  await page.locator('.rows a').first().click();
+  await page.waitForSelector('.reply');
+  assert.match(await page.locator('.reply .said').innerText(), /<img src=x onerror=alert\(1\)>/);
+  await page.goto(`${site.url}/app/#/results`);
+  await page.waitForSelector('text=YouTube\'s rules don\'t allow statistics');
+  assert.equal(await page.locator('.saying').count(), 0);
   await done();
 });
 
 test('failures are explained, and what arrived is kept', async () => {
   let calls = 0;
   const { page, done } = await open({ errors: ['Failed to load resource', 'ERR_FAILED'], route: (u) => {
-    if (u.searchParams.get('subreddit') === 'AskReddit') return { data: [post('q', 'x')] };
-    if (u.pathname.endsWith('/posts/search')) { calls++; if (calls === 1) return { data: Array.from({ length: 100 }, (_, i) => post(`b${i}`, `T${i}`, { created_utc: 1750009999 - i })) }; return { status: 400, body: { error: 'nope' } }; }
+    if (u.searchParams.get('subreddit') === 'AskReddit') return { data: [post('q', 'x', { created_utc: now / 1000 - 6 * 86400 })] };
+    if (u.pathname.endsWith('/posts/search')) { calls++; if (calls === 1) return { data: Array.from({ length: 100 }, (_, i) => post(`b${i}`, `Sync ${i}`, { created_utc: 1790009999 - i })) }; return { status: 400, body: { error: 'nope' } }; }
     if (u.host.startsWith('arctic')) return { data: [] };
     return { status: 429, headers: { 'retry-after': '4000' }, body: {} };
   } });
   await start(page);
   await only(page, 'Reddit', 'Hacker News');
-  await page.fill('#words', 'x');
-  await page.fill('#subs', 'NoteTaking');
+  await page.fill('#words', 'sync');
+  await addSub(page, 'NoteTaking');
   await search(page);
-  const text = await headText(page);
+  const text = await notes(page);
   assert.match(text, /Very busy subreddits don't support word searches/);
   assert.match(text, /Kept 100 items/);
   assert.match(text, /Hacker News's request limit is used up. Try again later today./);
-  await page.locator('.job button:has-text("Dismiss")').first().click();
-  assert.equal(await page.locator('.job').count(), 1);
-  await done();
-});
-
-test('a Reddit outage is announced before anyone searches', async () => {
-  const { page, done } = await open({ errors: ['Failed to load resource'], route: () => ({ status: 500, body: { data: null, error: 'Technical difficulties' } }) });
-  await start(page);
-  await only(page, 'Reddit');
-  await page.waitForSelector('text=Reddit search is down right now.');
-  await page.click('text=open saved threads or your Reddit export');
-  await page.waitForSelector('text=Drop files here');
-  await page.goto(`${site.url}/app/#/settings`);
-  await page.click('#check');
-  await page.waitForSelector('text=The Reddit archive is down right now and says “Technical difficulties”.', { timeout: 8000 });
+  assert.equal(await total(page), 100);
   await done();
 });
 
 test('a search can be stopped, updated later, and found again', async () => {
   let n = 0;
   const { page, done } = await open({ route: async (u) => {
-    if (u.searchParams.get('subreddit') === 'AskReddit') return { data: [post('q', 'x')] };
+    if (u.searchParams.get('subreddit') === 'AskReddit') return { data: [post('q', 'x', { created_utc: now / 1000 - 6 * 86400 })] };
     if (u.pathname.includes('tree')) { await new Promise((r) => { setTimeout(r, 400); }); return { data: [] }; }
     if (!u.pathname.endsWith('/posts/search')) return { data: [] };
     n++;
-    return { data: Array.from({ length: n > 1 ? 32 : 30 }, (_, i) => post(`c${i}`, `T${i}`)) };
+    return { data: Array.from({ length: n > 1 ? 32 : 30 }, (_, i) => post(`c${i}`, `Notes ${i}`)) };
   } });
   await start(page);
   await only(page, 'Reddit');
   await page.fill('#words', 'notes');
-  await page.fill('#subs', 'NoteTaking');
+  await addSub(page, 'r/Pens');
   await page.click('.searchbox button');
-  await page.waitForSelector('text=Reading replies, post');
-  assert.ok(await page.locator('.quote').count() > 0, 'posts show while replies are still arriving');
-  await page.click('button:has-text("Stop")');
+  await page.waitForSelector('text=Reading replies');
+  await page.waitForSelector('.rows a');
+  await page.click('.going button:has-text("Stop")');
   await page.waitForSelector('text=Stopped. Kept 30 items');
-  await page.click('button:has-text("Add more")');
-  await page.click('button:has-text("Check for new")');
-  await page.waitForSelector('text=32 items, just now', { timeout: 40000 });
-  await page.click('text=New search');
-  await page.click('.recent button.name:has-text("notes")');
-  await page.waitForSelector('.quote');
-  assert.match(await headText(page), /^notes\n32 posts/);
+  await menu(page, 'More', 'Check for new posts');
+  await settled(page);
+  assert.equal(await held(page), 32);
+  assert.match(await notes(page), /The Reddit archive is behind\. Its newest post is 6 days old\./);
+  await page.click('.brand');
+  await page.click('.recent .open:has-text("notes")');
+  await page.waitForSelector('.rows a');
+  assert.equal(await total(page), 32);
+  await menu(page, 'More', 'Change platforms or dates');
+  await page.waitForSelector('#words');
+  assert.equal(await page.inputValue('#words'), 'notes');
+  assert.deepEqual(await page.locator('.ask > .platforms label:has(input:checked)').allInnerTexts(), ['Reddit']);
   await done();
 });
 
 test('files: archives, exports, pages, spreadsheets, transcripts and junk', async () => {
-  const { page, asked, done } = await open({ route: (u) => (u.pathname.endsWith('/posts/ids') ? { data: u.searchParams.get('ids').split(',').map((id) => post(id.replace('t3_', ''), 'A saved post')) } : null) });
+  const { page, asked, done } = await open({ route: (u) => (u.pathname.endsWith('/posts/ids') ? { data: u.searchParams.get('ids').split(',').map((id) => post(id.replace('t3_', ''), 'A saved post')) } : { data: [post('q', 'x', { created_utc: now / 1000 })] }) });
   await start(page);
-  assert.match(await add(page, 'dump.zst', await readFile(new URL('./fixtures/dump.zst', import.meta.url))), /^dump\n40 posts and replies from files/);
-  assert.match(await add(page, 'reviews.csv', 'date,rating,review\n2025-01-01,1,"Crashes, always"\n2025-01-02,5,Love it\n'), /2 posts and replies/);
-  assert.match(await add(page, 'talk.vtt', 'WEBVTT\n\n00:01.000 --> 00:02.000\nHello there\n'), /1 post or reply/);
-  await page.waitForSelector('text=Hello there');
-  assert.match(await add(page, 'thread.html', '<shreddit-post id="t3_q1" post-title="Saved" permalink="/r/a/comments/q1/x/" subreddit-prefixed-name="r/a"></shreddit-post><shreddit-comment thingid="t1_k" author="z" score="3"><div slot="comment"><p>Hello</p></div><shreddit-comment thingid="t1_m" author="y" score="1"><div slot="comment"><p>Nested</p></div></shreddit-comment></shreddit-comment>'), /3 posts and replies/);
-  await page.click('button:has-text("Show 2 replies")');
-  assert.equal(await page.locator('.reply .reply .said').innerText(), 'Nested');
-  assert.match(await add(page, 'saved_posts.csv', 'id,permalink\nsv1,x\nsv2,y\n'), /2 saved items here by id only/);
-  assert.equal(asked.length, 0, 'nothing is sent until asked');
+  await add(page, 'dump.zst', await readFile(new URL('./fixtures/dump.zst', import.meta.url)));
+  assert.equal(await held(page), 40);
+  await add(page, 'reviews.csv', 'date,rating,review\n2025-01-01,1,"Crashes, always"\n2025-01-02,5,Love it\n');
+  assert.equal(await held(page), 2);
+  await add(page, 'talk.vtt', 'WEBVTT\n\n00:01.000 --> 00:02.000\nHello there\n');
+  await page.locator('.rows a').first().click();
+  await page.waitForSelector('.reader:has-text("Hello there")');
+  await add(page, 'thread.html', '<shreddit-post id="t3_q1" post-title="Saved" permalink="/r/a/comments/q1/x/" subreddit-prefixed-name="r/a"></shreddit-post><shreddit-comment thingid="t1_k" author="z" score="3"><div slot="comment"><p>Hello</p></div><shreddit-comment thingid="t1_m" author="y" score="1"><div slot="comment"><p>Nested</p></div></shreddit-comment></shreddit-comment>');
+  await page.locator('.rows a').click();
+  assert.equal((await page.locator('.reply .reply .said').innerText()).split('\n')[0], 'Nested');
+  assert.match(await add(page, 'saved_posts.csv', 'id,permalink\nsv1,x\nsv2,y\n'), /2 saved items came without text/);
+  assert.ok(asked.every((u) => u.includes('subreddit=AskReddit')), 'nothing about the files is sent until asked');
   await page.click('button:has-text("Get their text from the Reddit archive")');
-  await page.waitForSelector('text=A saved post');
-  assert.match(await headText(page), /2 posts and replies/);
+  await page.waitForSelector('.rows:has-text("A saved post")');
   assert.match(await add(page, 'photo.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])), /not PDFs or images/);
   assert.match(await add(page, 'broken.json', '{"a": [1,'), /cut off or damaged/);
   assert.match(await add(page, 'empty.txt', ''), /empty/);
@@ -330,62 +499,72 @@ test('files: archives, exports, pages, spreadsheets, transcripts and junk', asyn
   await done();
 });
 
-test('large archives are filtered as they are read', async () => {
-  const { page, done } = await open();
+test('a saved thread joins a search, whatever its words', async () => {
+  const { page, done } = await open({ errors: ['Failed to load resource'], route: handshake });
   await start(page);
-  const lines = Array.from({ length: 30000 }, (_, i) => JSON.stringify({ ...post(`k${i.toString(36)}`, `Post ${i} about ${i % 100 ? 'dogs' : 'cats'}`), selftext: 'x'.repeat(200) })).join('\n');
-  const text = await add(page, 'big.jsonl', lines, async () => { await page.click('text=Only part of a big archive'); await page.fill('#sv-w', 'cats'); });
-  assert.match(text, /^big\n300 posts and replies/);
+  await search(page, 'handshake ai');
+  await menu(page, 'More', 'Add files');
+  await page.setInputFiles('#files', { name: 'thread.html', mimeType: 'text/html', buffer: Buffer.from('<shreddit-post id="t3_q1" post-title="Is this fellowship legit?" permalink="/r/a/comments/q1/x/" subreddit-prefixed-name="r/a" created-timestamp="2026-12-01T12:00:00.000000+0000"></shreddit-post>') });
+  await page.waitForSelector('.rows a:has-text("Is this fellowship legit?")');
+  assert.equal(await total(page), 5);
   await done();
 });
 
-test('evidence, brief, downloads and backups round-trip', async () => {
-  const { page, done } = await open();
+test('large archives are filtered as they are read', async () => {
+  const { page, done } = await open({ route: () => ({ data: [{ created_utc: now / 1000 }] }) });
+  await start(page);
+  const text = Array.from({ length: 30000 }, (_, i) => JSON.stringify({ ...post(`k${i.toString(36)}`, `Post ${i} about ${i % 100 ? 'dogs' : 'cats'}`), selftext: 'x'.repeat(200) })).join('\n');
+  await add(page, 'big.jsonl', text, async () => { await page.click('text=Take only part of a big archive'); await page.fill('#sv-w', 'cats'); });
+  assert.equal(await held(page), 300);
+  await done();
+});
+
+test('kept quotes, reports, downloads and backups round-trip', async () => {
+  const { page, done } = await open({ route: () => ({ data: [{ created_utc: now / 1000 }] }) });
   await start(page, '#/sample');
-  await page.goto(`${site.url}/app/#/highlights`);
-  await page.waitForSelector('.quote');
-  await page.locator('.quote button:has-text("Add to brief")').first().click();
-  await page.locator('.quote button:has-text("Whole conversation")').first().click();
-  await page.waitForSelector('.panel .focus');
-  await page.keyboard.press('Escape');
-  await page.goto(`${site.url}/app/#/brief?q=Quillo`);
+  await page.locator('.rows a').first().click();
+  await page.click('.tools-row button:has-text("Keep")');
+  await page.waitForSelector('.tools-row button[aria-pressed="true"]');
+  await menu(page, 'Export', 'Report with sources');
   await page.waitForSelector('.md blockquote');
   await page.fill('#pin-0', 'The clearest example');
   await page.waitForSelector('.md :text("The clearest example")');
   await page.selectOption('#b-len', '4000');
   await page.waitForFunction(() => /about [\d,]+ tokens/.test(document.querySelector('#main').innerText));
-  const save = async (click) => { const [d] = await Promise.all([page.waitForEvent('download'), click()]); return { name: d.suggestedFilename(), text: await readFile(await d.path(), 'utf8') }; };
-  const from = (menu, item) => async () => { await page.click(`summary:has-text("${menu}")`); await page.click(`.menu-list button:has-text("${item}")`); };
-  const md = await save(() => page.click('button:has-text("Download brief")'));
-  assert.match(md.text, /^# Sample: notes apps/);
+  const md = await save(page, () => page.click('button:text-is("Download")'));
+  assert.match(md.text, /^# Example: notes apps/);
   assert.match(md.text, /## Sources\n\n\[1\] /);
-  const csv = await save(from('Download', 'Spreadsheet'));
+  await page.click('.crumb');
+  await page.waitForSelector('.rows a');
+  const csv = await save(page, () => menu(page, 'Export', 'Spreadsheet'));
   assert.match(csv.text, /^\uFEFFsource,community,kind,date/);
-  const file = await save(from('More', 'Save a backup file'));
-  assert.equal(file.name, 'sample-notes-apps.overheard.json');
+  const file = await save(page, () => menu(page, 'More', 'Save a backup'));
+  assert.equal(file.name, 'example-notes-apps.overheard.json');
   assert.ok(!file.text.includes('"salt"'));
   await add(page, file.name, file.text);
-  await page.waitForSelector('text=Opened “Sample: notes apps”');
-  await page.goto(`${site.url}/app/#/brief`);
+  await page.waitForSelector('text=Opened “Example: notes apps”');
+  await page.goto(`${site.url}/app/#/report`);
   await page.waitForSelector('#pin-0');
   assert.equal(await page.inputValue('#pin-0'), 'The clearest example');
   await done();
 });
 
 test('searches are separate, can be deleted, and deleting everything leaves nothing', async () => {
-  const { page, done } = await open();
+  const { page, done } = await open({ route: () => ({ data: [{ created_utc: now / 1000 }] }) });
   await start(page, '#/sample');
-  await page.waitForSelector('.quote');
-  assert.match(await add(page, 'other.csv', 'text\nSomething else entirely here\n'), /^other\n1 post/);
-  await page.click('text=New search');
+  await page.waitForSelector('.rows a');
+  await add(page, 'other.csv', 'text\nSomething else entirely here\n');
+  assert.equal(await held(page), 1);
+  await page.click('.brand');
   await page.waitForSelector('.recent li');
   assert.equal(await page.locator('.recent li').count(), 2);
+  await page.hover('.recent li:has-text("other")');
   await page.click('button[aria-label="Delete other"]');
   await page.click('dialog button:text-is("Delete")');
   await page.waitForFunction(() => document.querySelectorAll('.recent li').length === 1);
-  await page.click('.recent button.name');
-  await page.waitForSelector('.quote');
-  assert.match(await headText(page), /86 posts and replies/);
+  await page.click('.recent .open');
+  await page.waitForSelector('.rows a');
+  assert.equal(await held(page), 86);
   await page.goto(`${site.url}/app/#/settings`);
   await page.click('button:has-text("Delete everything")');
   await Promise.all([page.waitForNavigation(), page.click('dialog button:has-text("Delete everything")')]);
@@ -394,19 +573,19 @@ test('searches are separate, can be deleted, and deleting everything leaves noth
 });
 
 test('switching screens quickly always ends on the last one', async () => {
-  const { page, done } = await open();
+  const { page, done } = await open({ route: () => ({ data: [{ created_utc: now / 1000 }] }) });
   await start(page, '#/sample');
-  await page.waitForSelector('.quote');
-  const views = ['add', 'settings', 'brief', 'posts', 'add', 'video', 'themes', 'compare', 'highlights', 'places', 'trends'];
-  const marks = { add: 'text=Add to “', settings: 'text=Are the platforms answering?', brief: '#b-len', posts: '.quote', video: '#v-file', themes: '.theme', compare: '#c-0', highlights: '.pens', places: 'text=Sites and tools', trends: '.chart' };
-  for (let round = 0; round < 6; round++) {
-    const last = views[(round * 5 + 6) % views.length];
+  await page.waitForSelector('.rows a');
+  const thread = (await page.locator('.rows a').nth(1).getAttribute('href')).slice(2);
+  const marks = { results: '.overview', settings: '#check', report: '#b-len', video: '#v-file', [thread]: '.reader', 'results/overview': '.overview' };
+  const views = Object.keys(marks);
+  for (let round = 0; round < 8; round++) {
+    const last = views[(round * 5 + 1) % views.length];
     await page.evaluate(async ([list, end]) => { for (const v of [...list, end]) { location.hash = `#/${v}`; await new Promise((r) => { setTimeout(r, Math.random() * 12); }); } }, [views, last]);
-    await page.waitForFunction(() => !document.querySelector('#main').classList.contains('busy'));
-    await page.waitForTimeout(150);
+    await page.waitForSelector(`#main >> ${marks[last]}`);
+    await page.waitForTimeout(250);
     assert.ok(await page.locator(`#main >> ${marks[last]}`).count(), `${last} should be showing`);
-    const others = Object.entries(marks).filter(([k]) => k !== last && k !== 'posts');
-    for (const [k, m] of others) assert.equal(await page.locator(`#main >> ${m}`).count(), 0, `${k} is showing on ${last}`);
+    for (const m of new Set(Object.values(marks))) if (m !== marks[last]) assert.equal(await page.locator(`#main >> ${m}`).count(), 0, `${m} is showing on ${last}`);
   }
   await done();
 });
@@ -414,7 +593,7 @@ test('switching screens quickly always ends on the last one', async () => {
 test('the engine recovers from a crash and keeps the collection', async () => {
   const { page, done } = await open({ errors: ['Engine stopped'] });
   await start(page, '#/sample');
-  await page.waitForSelector('.quote');
+  await page.waitForSelector('.rows a');
   const msg = await page.evaluate(async () => {
     const { app } = await import('../js/state.js');
     try { await app.engine.call('crash'); return 'no error'; } catch (e) { return e.message; }
@@ -425,7 +604,7 @@ test('the engine recovers from a crash and keeps the collection', async () => {
 });
 
 test('video: finds the changed screens and packs them with the transcript', async () => {
-  const { page, done } = await open();
+  const { page, done } = await open({ route: () => ({ data: [{ created_utc: now / 1000 }] }) });
   await start(page, '#/video');
   const clip = await page.evaluate(async () => {
     const c = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
@@ -449,7 +628,8 @@ test('video: finds the changed screens and packs them with the transcript', asyn
   const zip = await readFile(await d.path());
   assert.equal(zip.subarray(0, 4).toString('latin1'), 'PK\x03\x04');
   assert.ok(zip.includes('notes.md') && zip.includes('screens/001_'));
-  await page.click('button:has-text("Search this transcript")');
-  await page.waitForSelector('text=first screen second screen third');
+  await page.click('button:has-text("Read this transcript")');
+  await page.locator('.rows a').first().click();
+  await page.waitForSelector('.reader:has-text("first screen second screen third")');
   await done();
 });

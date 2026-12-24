@@ -7,6 +7,7 @@ import { theme } from './views/settings.js';
 import { running, loadSample, update } from './collect.js';
 import { startSearch, refill, form } from './search.js';
 import { filesDialog, watchDrops } from './files.js';
+import { newPicks } from './subreddits.js';
 
 const TITLES = { home: 'Search', results: '', report: 'Report', video: 'Video', settings: 'Settings' };
 // Older links and bookmarks.
@@ -112,7 +113,7 @@ again.addEventListener('submit', (e) => {
   q.blur();
   refill({ ...app.project.form, words: text });
   // Subreddits, videos and repositories chosen for the last search rarely suit a different one.
-  if (text !== app.project.about) Object.assign(form, { subs: '', repo: '', videos: '' });
+  if (text !== app.project.about) Object.assign(form, { picks: newPicks(), repo: '', videos: '' });
   startSearch(text);
 });
 
