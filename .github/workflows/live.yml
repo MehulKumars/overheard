@@ -6,7 +6,7 @@ on:
     inputs:
       words:
         description: Try one search instead (separate several with |)
-      on:
+      platforms:
         description: Platforms, separated by commas
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
         env:
           SITE: https://mehulkumars.github.io/overheard
           WORDS: ${{ inputs.words }}
-          ON: ${{ inputs.on }}
+          PLATFORMS: ${{ inputs.platforms }}
       - if: inputs.words == '' || inputs.words == null
         run: npm run live
         env:
