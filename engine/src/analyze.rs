@@ -181,13 +181,16 @@ impl<'a> View<'a> {
     }
 
     /// One row per conversation, the way people look for things: what it is, where, when, and the part that matters.
-    pub fn rows(&self, q: &str, src: &str, sort: &str, offset: usize, limit: usize) -> Value {
+    /// An account that started several of them gets one row, unless `by` asks for that account alone.
+    pub fn rows(&self, q: &str, src: &str, sort: &str, by: u32, offset: usize, limit: usize) -> Value {
         struct Row {
             best: u32,
             rank: (bool, u32, f32),
             root: Option<u32>,
             when: i64,
             found: usize,
+            /// Other threads by the same account, folded into this one.
+            same: usize,
         }
         let query = Query::parse(q, self.now);
         let says = |i: u32| self.reach.is_none_or(|r| r.about.is_empty() || r.says[i as usize]);
@@ -201,7 +204,7 @@ impl<'a> View<'a> {
             }
             let strength = query.signals.iter().map(|c| self.ix.strength(i, *c)).max().unwrap_or(0);
             let rank = (if q.trim().is_empty() { root } else { says(i) }, strength, score);
-            let r = rows.entry(d.thread.as_str()).or_insert(Row { best: i, rank, root: None, when: 0, found: 0 });
+            let r = rows.entry(d.thread.as_str()).or_insert(Row { best: i, rank, root: None, when: 0, found: 0, same: 0 });
             r.found += 1;
             if root {
                 r.root = Some(i);
@@ -217,6 +220,23 @@ impl<'a> View<'a> {
             } else if q.trim().is_empty() && self.docs[r.root.unwrap() as usize].created > 0 {
                 // A post is as old as itself. A passing mention is as old as the mention.
                 r.when = self.docs[r.root.unwrap() as usize].created;
+            }
+        }
+        let starter = |r: &Row| r.root.map_or(0, |i| self.docs[i as usize].voice);
+        if by != 0 {
+            rows.retain(|_, r| starter(r) == by);
+        } else if let Some(reach) = self.reach.filter(|r| !r.loud.is_empty()) {
+            let mut newest: HashMap<u32, (i64, &str, usize)> = HashMap::new();
+            for (id, r) in rows.iter().filter(|(_, r)| reach.loud.contains(&starter(r))) {
+                let e = newest.entry(starter(r)).or_insert((r.when, id, 0));
+                e.2 += 1;
+                if (r.when, *id) > (e.0, e.1) {
+                    (e.0, e.1) = (r.when, id);
+                }
+            }
+            rows.retain(|id, r| newest.get(&starter(r)).is_none_or(|e| e.1 == *id));
+            for (_, id, n) in newest.values() {
+                rows.get_mut(id).unwrap().same = n - 1;
             }
         }
         let mut by: HashMap<&str, usize> = HashMap::new();
@@ -254,7 +274,7 @@ impl<'a> View<'a> {
                 }));
                 json!({"id": id, "at": d.id, "src": d.src, "kind": d.kind, "community": d.community, "when": r.when, "score": score(r), "stars": d.stars,
                     "title": segments(&title, 0, title.len(), self.marks(&title, &query)), "text": snippet(&d.body, marks, 260),
-                    "replies": size(r), "have": r.root.map_or(0, |i| self.gathered(i)), "found": r.found, "copies": self.ix.copies.get(&r.best).copied().unwrap_or(0), "suspicious": self.ix.suspicious[r.best as usize]})
+                    "replies": size(r), "have": r.root.map_or(0, |i| self.gathered(i)), "found": r.found, "same": r.same, "by": if r.same > 0 { starter(r) } else { 0 }, "copies": self.ix.copies.get(&r.best).copied().unwrap_or(0), "suspicious": self.ix.suspicious[r.best as usize]})
             })
             .collect();
         json!({"total": list.len(), "sources": by, "items": items, "loose": self.reach.is_none_or(|r| r.loose), "more": self.reach.map_or(0, |r| r.more), "notes": query.notes})
@@ -316,7 +336,9 @@ impl<'a> View<'a> {
                 // Mixed remarks belong under what they complain about first.
                 let mixed =
                     if CATEGORIES[cat as usize] == "praise" && self.ix.strength(*i, 0) >= w { 0.4 } else { 1.0 };
-                Some((w as f32 * agree * shape * mixed, q))
+                // Someone posting about this over and over is rarely the voice to quote.
+                let loud = if self.reach.is_some_and(|r| r.loud.contains(&self.docs[*i as usize].voice)) { 0.3 } else { 1.0 };
+                Some((w as f32 * agree * shape * mixed * loud, q))
             })
             .collect();
         v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.doc.cmp(&b.1.doc)));

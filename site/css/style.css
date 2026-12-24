@@ -147,6 +147,7 @@ progress::-webkit-progress-bar { background: var(--fill-2); } progress::-webkit-
 .trouble { display: flex; gap: .25rem; align-items: start; padding: .625rem .25rem .625rem .75rem; border-radius: 10px; background: var(--fill); font-size: .9375rem; line-height: 1.45; } .trouble p { flex: 1; } .trouble a { color: var(--ink); font-weight: 560; } .trouble .shut { margin-top: -.375rem; }
 .rows { padding: 0 .5rem; }
 .rows a { display: grid; gap: .1875rem; padding: .75rem .875rem .8125rem; border-radius: 12px; text-decoration: none; }
+.same { margin: -.25rem 0 .75rem .875rem; color: var(--soft); font-size: .875rem; }
 .rows li + li { border-top: 1px solid var(--rule); } .rows a:hover { background: var(--fill); } .rows a[aria-current] { background: var(--fill-2); }
 .rows li:has(a:hover) + li, .rows li:has(a:hover), .rows li:has(a[aria-current]) + li, .rows li:has(a[aria-current]) { border-color: transparent; }
 .meta { display: flex; flex-wrap: wrap; gap: 0 .875rem; color: var(--soft); font-size: .875rem; } .rows .meta { flex-wrap: nowrap; justify-content: space-between; } .rows .meta > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rows time { flex: none; } .rows .under { justify-content: start; margin-top: .125rem; }

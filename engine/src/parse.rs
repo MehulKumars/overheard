@@ -530,8 +530,8 @@ fn appstore(v: &Value, h: &Hint, out: &mut Sink) -> Known {
         src: "appstore".into(),
         kind: "post".into(),
         community: "App Store".into(),
-        title: format!("{}: app reviews", s(app, "name")),
-        body: format!("The {many} most recent reviews give it {mean:.1} out of 5."),
+        title: s(app, "name").into(),
+        body: format!("{many} recent reviews, {mean:.1} out of 5 on average."),
         replies: many as u32,
         created: reviews.iter().map(|r| r.created).max().unwrap_or(0),
         url: s(app, "url").into(),
@@ -1545,8 +1545,8 @@ mod tests {
           {"im:name":{"label":"Handshake"}}]}"#;
         let o = run(j, named("r.json"));
         assert_eq!(o.docs.len(), 3);
-        assert_eq!(o.docs[0].title, "Handshake: app reviews");
-        assert_eq!(o.docs[0].body, "The 2 most recent reviews give it 2.5 out of 5.");
+        assert_eq!(o.docs[0].title, "Handshake");
+        assert_eq!(o.docs[0].body, "2 recent reviews, 2.5 out of 5 on average.");
         assert_eq!(o.docs[1].body, "Fake Job Ads.\nHalf of these are scams");
         assert_eq!(o.docs[2].body, "Good!\nGot an internship");
         assert_eq!((o.docs[1].stars, o.docs[1].score, o.docs[1].parent.as_str()), (1, 3, "app:7"));

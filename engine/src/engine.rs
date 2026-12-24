@@ -377,7 +377,7 @@ impl Engine {
                 };
                 self.view(now, r).search(q, sort, offset, limit)
             }
-            "rows" => self.view(now, r).rows(q, text_of(r, "src"), text_of(r, "sort"), offset, limit),
+            "rows" => self.view(now, r).rows(q, text_of(r, "src"), text_of(r, "sort"), num_of(r, "by", 0) as u32, offset, limit),
             "thread" => {
                 let id = text_of(r, "id").to_string();
                 self.view(now, r).thread(&id, q)
@@ -591,6 +591,21 @@ mod tests {
         assert_eq!(json_of(e.call(&json!({"op": "rows"}), b""))["total"], 3);
         let t = json_of(e.call(&json!({"op": "thread", "id": "reddit:t3_c", "about": "handshake ai"}), b""));
         assert_eq!(t["items"].as_array().unwrap().iter().map(|x| x["on"].as_bool().unwrap()).collect::<Vec<_>>(), [false, true, true, false]);
+    }
+
+    #[test]
+    fn a_noisy_account_gets_one_row() {
+        let mut e = Engine::new();
+        let ad = |i: i64| format!(r#"{{"id":"ad{i}","title":"Job {i} at Handshake AI","selftext":"","subreddit":"jobs","author":"bot9","score":1,"created_utc":{}}}"#, 1700000000 + i * 1000);
+        let j = format!(r#"[{},{},{},{},{{"id":"p","title":"Paid by Handshake AI","selftext":"","subreddit":"jobs","author":"ann","score":1,"created_utc":1700001500}}]"#, ad(1), ad(2), ad(3), ad(4));
+        e.call(&json!({"op": "ingest", "name": "a.json", "batch": 1}), j.as_bytes()).unwrap();
+        let r = json_of(e.call(&json!({"op": "rows", "about": "handshake ai"}), b""));
+        assert_eq!((&r["total"], &r["sources"][0][1]), (&json!(2), &json!(2)));
+        assert_eq!((&r["items"][0]["id"], &r["items"][0]["same"]), (&json!("reddit:t3_ad4"), &json!(3)));
+        let one = json_of(e.call(&json!({"op": "rows", "about": "handshake ai", "by": r["items"][0]["by"]}), b""));
+        assert_eq!((&one["total"], &one["items"][0]["same"]), (&json!(4), &json!(0)));
+        // A whole subreddit shows everything.
+        assert_eq!(json_of(e.call(&json!({"op": "rows"}), b""))["total"], 5);
     }
 
     #[test]

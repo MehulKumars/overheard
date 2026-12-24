@@ -19,7 +19,7 @@ export const ask = (op, params = {}) => {
 };
 
 // How the list is narrowed. Shared, because the overview and downloads follow it too.
-const blank = () => ({ src: '', sort: 'newest', days: '', words: '', cat: '', shown: 40 });
+const blank = () => ({ src: '', sort: 'newest', days: '', words: '', cat: '', by: 0, shown: 40 });
 export let list = blank();
 export const resetList = () => { list = blank(); };
 /** The narrowing as the engine's own query. */

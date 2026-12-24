@@ -47,7 +47,7 @@ export default async function view(stage) {
 
   async function draw() {
     const mine = ++turn;
-    const [r, all] = await Promise.all([ask('rows', { q: narrowed(false), src: list.src, sort: list.sort, limit: list.shown }), ask('rows', { limit: 1 })]);
+    const [r, all] = await Promise.all([ask('rows', { q: narrowed(false), src: list.src, sort: list.sort, by: list.by, limit: list.shown }), ask('rows', { limit: 1 })]);
     if (mine !== turn) return;
     lastDraw = Date.now();
     listed = r.total;
@@ -55,7 +55,7 @@ export default async function view(stage) {
     fill(bar,
       h('select', { 'aria-label': 'Platform', class: list.src ? 'on' : '', onchange: (e) => narrow({ src: e.target.value }) }, h('option', { value: '', selected: !list.src }, `All platforms (${num(total)})`), r.sources.map(([s, n]) => h('option', { value: s, selected: s === list.src }, `${SOURCES[s] ?? s} (${num(n)})`))),
       select('Order', SORTS, 'sort'), select('Date', DAYS, 'days'));
-    fill(chips, list.cat ? h('button.chip', { type: 'button', onclick: () => narrow({ cat: '' }) }, PENS[list.cat].name, icon('close')) : null, list.words && document.activeElement !== filter ? h('button.chip', { type: 'button', onclick: () => { filter.value = ''; narrow({ words: '' }); } }, list.words.replace(/^in:/, '').replaceAll('"', ''), icon('close')) : null);
+    fill(chips, list.by ? h('button.chip', { type: 'button', onclick: () => narrow({ by: 0 }) }, 'One account', icon('close')) : null, list.cat ? h('button.chip', { type: 'button', onclick: () => narrow({ cat: '' }) }, PENS[list.cat].name, icon('close')) : null, list.words && document.activeElement !== filter ? h('button.chip', { type: 'button', onclick: () => { filter.value = ''; narrow({ words: '' }); } }, list.words.replace(/^in:/, '').replaceAll('"', ''), icon('close')) : null);
     fill(rows, r.items.map(row));
     mark();
     const left = r.total - r.items.length;
@@ -77,12 +77,13 @@ export default async function view(stage) {
       h('span.meta', {}, h('span', {}, c.src !== 'bluesky' && c.src !== 'appstore' && c.community && c.community !== SOURCES[c.src] ? c.community : SOURCES[c.src]), h('time', {}, ago(c.when * 1000))),
       title ? h('span.title', {}, marked(title)) : null,
       c.text?.length ? h('span.text', { class: title ? '' : 'alone' }, marked(c.text)) : null,
-      c.replies > 0 || c.found > 1 || c.copies ? h('span.meta.under', {}, c.replies > 0 ? h('span', {}, c.src === 'appstore' ? count(c.replies, 'review') : count(c.replies, 'reply', 'replies')) : null, c.copies ? h('span', {}, `posted ${num(c.copies + 1)} times`) : null) : null));
+      (c.replies > 0 && c.src !== 'appstore') || c.copies ? h('span.meta.under', {}, c.replies > 0 ? h('span', {}, count(c.replies, 'reply', 'replies')) : null, c.copies ? h('span', {}, `posted ${num(c.copies + 1)} times`) : null) : null),
+      c.same ? h('button.link.same', { type: 'button', onclick: () => narrow({ by: c.by }) }, `${num(c.same)} more from this account`) : null);
   }
 
   function nothing(all) {
     if (running()) return h('p.hint', {}, 'Posts appear here as soon as they arrive.');
-    if (all) return h('div.hollow', {}, h('p', {}, 'No posts fit those choices.'), h('button.btn.plain', { type: 'button', onclick: () => { filter.value = ''; narrow({ src: '', days: '', words: '', cat: '' }); } }, 'Show everything'));
+    if (all) return h('div.hollow', {}, h('p', {}, 'No posts fit those choices.'), h('button.btn.plain', { type: 'button', onclick: () => { filter.value = ''; narrow({ src: '', days: '', words: '', cat: '', by: 0 }); } }, 'Show everything'));
     return h('div.hollow', {}, h('h2', {}, p.about ? `Nobody mentions ${p.name}` : 'Nothing here'), h('p', {}, p.about ? 'Check the spelling, try a shorter name, or look further back.' : 'This search is empty.'), h('button.btn.plain', { type: 'button', onclick: () => go('home') }, 'Change the search'));
   }
 

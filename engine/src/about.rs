@@ -3,7 +3,7 @@
 
 use crate::doc::Doc;
 use crate::index::Mark;
-use crate::text::{stem, tokenize};
+use crate::text::{stem, tokenize, Token};
 use crate::words::Words;
 use std::collections::{HashMap, HashSet};
 
@@ -26,6 +26,16 @@ pub struct About {
 
 fn glue(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Capitals mean nothing in a line that is all capitals.
+fn shouted(text: &str, t: &[Token], i: usize) -> bool {
+    let mut near = [i.checked_sub(1), Some(i + 1)].into_iter().flatten().filter_map(|j| t.get(j)).peekable();
+    near.peek().is_some()
+        && near.all(|x| {
+            let w = &text[x.start..x.end];
+            w.chars().any(char::is_alphabetic) && !w.chars().any(char::is_lowercase)
+        })
 }
 
 /// "Handshake AI or HAI" and "Handshake AI, HAI" are two names for one thing.
@@ -96,7 +106,7 @@ impl About {
                 let whole = i + len <= t.len()
                     && st[i..i + len] == n.stems[..]
                     && !t[i + 1..i + len].iter().any(|x| x.first)
-                    && n.initials.as_ref().is_none_or(|c| &text[t[i].start..t[i].end] == c);
+                    && n.initials.as_ref().is_none_or(|c| &text[t[i].start..t[i].end] == c && !shouted(text, &t, i));
                 let joined = n.glued.len() >= 6 && len > 1 && t[i].text.len() >= n.glued.len() && glue(&t[i].text).contains(&n.glued);
                 if whole || joined {
                     best = NAMED;
@@ -161,6 +171,8 @@ pub struct Reach {
     pub says: Vec<bool>,
     /// Threads that would be added by including related items.
     pub more: usize,
+    /// Accounts that started three or more of these threads, which usually means they're selling something.
+    pub loud: HashSet<u32>,
 }
 
 impl Reach {
@@ -176,7 +188,8 @@ impl Reach {
     ) -> Reach {
         let about = About::parse(s, words);
         if about.is_empty() {
-            return Reach { about, loose: true, on: vec![true; docs.len()], says: vec![false; docs.len()], more: 0 };
+            let (on, says) = (vec![true; docs.len()], vec![false; docs.len()]);
+            return Reach { about, loose: true, on, says, more: 0, loud: HashSet::new() };
         }
         let level: Vec<u8> =
             docs.iter().enumerate().map(|(i, d)| if keep(i) { NAMED } else { about.level(d) }).collect();
@@ -210,8 +223,13 @@ impl Reach {
                 }
             }
         }
-        let says = level.iter().map(|l| *l >= least).collect();
-        Reach { about, loose, on, says, more: if loose { 0 } else { related - named } }
+        let says: Vec<bool> = level.iter().map(|l| *l >= least).collect();
+        let mut started: HashMap<u32, usize> = HashMap::new();
+        for d in docs.iter().zip(&says).filter(|(d, s)| **s && d.voice != 0 && d.id == d.thread).map(|x| x.0) {
+            *started.entry(d.voice).or_default() += 1;
+        }
+        let loud = started.into_iter().filter(|x| x.1 >= 3).map(|x| x.0).collect();
+        Reach { about, loose, on, says, more: if loose { 0 } else { related - named }, loud }
     }
 }
 
@@ -244,6 +262,8 @@ mod tests {
     fn initials_are_not_ordinary_words() {
         assert_eq!(level("HAI", "", "HAI finally paid me", ""), NAMED);
         assert_eq!(level("HAI", "", "yeh kya hai bhai", ""), 0);
+        assert_eq!(level("HAI", "", "ĐIỂM YẾU HÀNG THỦ HAI ĐỘI", ""), 0);
+        assert_eq!(level("HAI", "", "HAI", ""), NAMED);
         assert_eq!(level("hai", "", "yeh kya hai bhai", ""), NAMED);
         assert_eq!(level("Handshake AI or HAI", "", "HAI finally paid me", ""), NAMED);
         assert_eq!(alternatives("Handshake AI, HAI or \"rock or roll\""), ["Handshake AI", "HAI", "rock or roll"]);
