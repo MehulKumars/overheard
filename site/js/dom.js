@@ -73,11 +73,11 @@ export function toast(message, action) {
 }
 
 /** Ask before doing something that can't be undone. */
-export function confirmBox(title, body, yes) {
+export function confirmBox(title, body, yes, no = 'Cancel') {
   return new Promise((done) => {
     const d = h('dialog.box', { 'aria-labelledby': 'cb-title' },
       h('h2', { id: 'cb-title' }, title), h('p', {}, body),
-      h('div.row', {}, h('button.btn', { type: 'button', onclick: () => d.close('yes') }, yes), h('button.btn.quiet', { type: 'button', onclick: () => d.close('') }, 'Keep it')));
+      h('div.row', {}, h('button.btn', { type: 'button', onclick: () => d.close('yes') }, yes), h('button.btn.quiet', { type: 'button', onclick: () => d.close('') }, no)));
     d.addEventListener('close', () => { done(d.returnValue === 'yes'); d.remove(); });
     document.body.append(d);
     d.showModal();

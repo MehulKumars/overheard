@@ -51,26 +51,63 @@ export const cleanSub = (s) => s.replace(/^https?:\/\/(www\.|old\.)?reddit\.com/
 const ARCTIC = 'https://arctic-shift.photon-reddit.com/api';
 const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: 600, instead: x.tries ? '' : ' Meanwhile you can still add your Reddit export, saved threads or archive files below.', explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
 
+/** More than this and the archive's own download tool is the kinder way to get it. */
+export const WHOLE_LIMIT = 100000;
+
+/**
+ * Everything in a subreddit: all its posts, then all its comments, newest first.
+ * Each comment says what it replied to, so whole conversations come back at any depth.
+ */
+async function* wholeSubreddit(sub, c, x) {
+  const top = epoch(c.before) ?? Math.floor(Date.now() / 1000);
+  const about = (await arctic('subreddits/search', { subreddit: sub, limit: 1 }, x)).data?.[0];
+  if (!about) throw new Plain(`The archive doesn't have a subreddit called r/${sub}. Check the spelling.`);
+  const floor = epoch(c.after) ?? Number(about.created_utc) ?? null;
+  const posts = new Set();
+  const wanted = new Set();
+  let total = 0;
+  for (const [path, what, from, to] of [['posts/search', 'posts', 0, c.replies ? 0.25 : 1], ...(c.replies ? [['comments/search', 'comments', 0.25, 1]] : [])]) {
+    let before = top;
+    let got = 0;
+    for (;;) {
+      const reply = await arctic(path, { subreddit: sub, after: c.after, before, sort: 'desc', limit: 'auto' }, x);
+      const rows = reply.data ?? [];
+      if (!rows.length) break;
+      got += rows.length;
+      total += rows.length;
+      for (const r of rows) { if (what === 'posts') posts.add(r.id); else if (r.link_id) wanted.add(String(r.link_id).replace(/^t3_/, '')); }
+      const oldest = Math.floor(Number(rows.at(-1).created_utc));
+      const far = floor && top > floor ? Math.min(1, Math.max(0, (top - oldest) / (top - floor))) : null;
+      yield { data: reply, say: `r/${sub}: ${got.toLocaleString('en')} ${what}, back to ${new Date(oldest * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`, done: far == null ? null : from + (to - from) * far };
+      if (total >= WHOLE_LIMIT) throw new Plain(`That's ${WHOLE_LIMIT.toLocaleString('en')} posts and comments, which is as much as this fetches at once. Choose a shorter period, or use the archive's download tool and open its file here.`);
+      // Ask for the last second again, in case the page ended partway through it. Repeats are dropped on arrival.
+      before = oldest + 1 < before ? oldest + 1 : before - 1;
+    }
+  }
+  // Recent comments often sit under older posts. Fetch those posts too, so no conversation is missing its start.
+  const missing = [...wanted].filter((id) => !posts.has(id));
+  for (let i = 0; i < missing.length; i += 200) yield { data: await arctic('posts/ids', { ids: missing.slice(i, i + 200).join(',') }, x), say: `r/${sub}: fetching ${missing.length} older posts people replied to`, done: Math.min(1, (i + 200) / missing.length) };
+}
+
 const REDDIT = {
   id: 'reddit', name: 'Reddit archive', about: 'Past posts and comments, from the independent Arctic Shift archive. No login.',
-  fields: [
-    { k: 'subs', label: 'Subreddits', hint: 'Separate several with commas', placeholder: 'ObsidianMD, NoteTaking', required: true, suggest: true },
-    { k: 'after', label: 'From', type: 'date' }, { k: 'before', label: 'Until', type: 'date' },
-    { k: 'max', label: 'Posts per subreddit', type: 'select', options: [[100, '100'], [300, '300'], [1000, '1,000'], [3000, '3,000']], value: 300 },
-    { k: 'threads', label: 'Read comments on', type: 'select', options: [[0, 'no threads'], [10, 'the 10 most discussed'], [30, 'the 30 most discussed'], [100, 'the 100 most discussed']], value: 30 },
-    { k: 'inside', label: 'Also search inside comments (slower)', type: 'check', value: false },
-  ],
   async *run(c, x) {
     const subs = list(c.subs).map(cleanSub).filter(Boolean);
-    if (!subs.length) throw new Plain('Add at least one subreddit. The archive can only search inside subreddits you name.');
+    if (!subs.length) throw new Plain('Name at least one subreddit. The archive can only search inside subreddits you choose.');
+    if (c.whole) { for (const sub of subs) yield* wholeSubreddit(sub, c, x); return; }
     const found = new Map();
     for (const sub of subs) {
       for (const words of either(c.words)) {
-        for (const [path, key] of [['posts/search', 'query'], ...(c.inside && words ? [['comments/search', 'body']] : [])]) {
+        for (const [path, key] of [['posts/search', 'query'], ...(c.replies && words ? [['comments/search', 'body']] : [])]) {
           let before = epoch(c.before);
           let got = 0;
           while (got < c.max) {
-            const reply = await arctic(path, { subreddit: sub, [key]: words, after: c.after, before, sort: 'desc', limit: Math.min(100, c.max - got) }, x);
+            let reply;
+            try { reply = await arctic(path, { subreddit: sub, [key]: words, after: c.after, before, sort: 'desc', limit: Math.min(100, c.max - got) }, x); } catch (e) {
+              // Searching inside comments is a bonus. Busy subreddits refuse it, and that shouldn't sink the rest.
+              if (key === 'body' && e instanceof Plain) break;
+              throw e;
+            }
             const rows = reply.data ?? [];
             if (!rows.length) break;
             got += rows.length;
@@ -83,10 +120,10 @@ const REDDIT = {
         }
       }
     }
-    const top = [...found.values()].sort((a, b) => b.replies - a.replies).slice(0, c.threads);
+    if (!c.replies) return;
+    const top = [...found.values()].filter((p) => p.replies > 0).sort((a, b) => b.replies - a.replies);
     for (const [i, p] of top.entries()) {
-      const link = p.id.split('t3_').pop();
-      yield { data: await arctic('comments/tree', { link_id: link, limit: 9999 }, x), say: `Reading comments, thread ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+      yield { data: await arctic('comments/tree', { link_id: p.id.split('t3_').pop(), limit: 25000 }, x), say: `Reading replies, post ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
     }
   },
   /** Fill in saved posts and comments from an account export, which only lists their ids. */
@@ -112,13 +149,6 @@ const REDDIT = {
 const HN = 'https://hn.algolia.com/api/v1';
 const HACKER = {
   id: 'hackernews', name: 'Hacker News', about: 'Stories and comments since 2007. No login, always current.',
-  fields: [
-    { k: 'after', label: 'From', type: 'date' }, { k: 'before', label: 'Until', type: 'date' },
-    { k: 'what', label: 'Look in', type: 'select', options: [['', 'stories and comments'], ['story', 'stories'], ['comment', 'comments']], value: '' },
-    { k: 'order', label: 'Prefer', type: 'select', options: [['search', 'best matches'], ['search_by_date', 'newest']], value: 'search' },
-    { k: 'max', label: 'Items', type: 'select', options: [[100, '100'], [300, '300'], [1000, '1,000']], value: 300 },
-    { k: 'threads', label: 'Read comments on', type: 'select', options: [[0, 'no threads'], [5, 'the 5 most discussed'], [20, 'the 20 most discussed']], value: 5 },
-  ],
   async *run(c, x) {
     if (!c.words?.trim()) throw new Plain('Hacker News needs words to search for.');
     const o = { ...x, name: 'Hacker News', gap: 200 };
@@ -127,7 +157,7 @@ const HACKER = {
     for (const words of either(c.words)) {
       let got = 0;
       for (let page = 0; got < c.max; page++) {
-        const r = await get(url(`${HN}/${c.order}`, { query: words, tags: c.what || '(story,comment)', numericFilters: range, hitsPerPage: 100, page }), o);
+        const r = await get(url(`${HN}/search`, { query: words, tags: '(story,comment)', numericFilters: range, hitsPerPage: 100, page }), o);
         if (!r.hits?.length) break;
         got += r.hits.length;
         const report = yield { data: r, say: `${got} items` };
@@ -135,8 +165,9 @@ const HACKER = {
         if (page + 1 >= r.nbPages) break;
       }
     }
-    const top = [...found.values()].sort((a, b) => b.replies - a.replies).slice(0, c.threads);
-    for (const [i, p] of top.entries()) yield { data: await get(`${HN}/items/${p.id.slice(3)}`, o), say: `Reading comments, thread ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    if (!c.replies) return;
+    const top = [...found.values()].filter((p) => p.replies > 0).sort((a, b) => b.replies - a.replies).slice(0, 60);
+    for (const [i, p] of top.entries()) yield { data: await get(`${HN}/items/${p.id.slice(3)}`, o), say: `Reading replies, post ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
   },
   async check(o) { const x = { ...o, tries: 1 }; const r = await get(`${HN}/search_by_date?tags=story&hitsPerPage=1`, { ...x, name: 'Hacker News' }); return { ok: !!r.hits?.length, text: 'Working and up to date.' }; },
 };
@@ -145,12 +176,6 @@ const SE = 'https://api.stackexchange.com/2.3';
 export const SE_SITES = ['stackoverflow', 'superuser', 'askubuntu', 'serverfault', 'softwarerecs', 'softwareengineering', 'ux', 'webapps', 'gamedev', 'blender', 'unix', 'apple', 'android', 'security', 'dba', 'datascience', 'ai', 'money', 'workplace', 'academia', 'travel', 'cooking', 'diy', 'photo', 'music', 'fitness', 'parenting', 'expatriates', 'startups', 'pm'];
 const STACK = {
   id: 'stackexchange', name: 'Stack Exchange', about: 'Questions and answers from Stack Overflow and its sister sites. No login, 300 requests a day.',
-  fields: [
-    { k: 'site', label: 'Site', placeholder: 'superuser', value: 'stackoverflow', options: SE_SITES, required: true },
-    { k: 'after', label: 'From', type: 'date' }, { k: 'before', label: 'Until', type: 'date' },
-    { k: 'max', label: 'Questions', type: 'select', options: [[50, '50'], [100, '100'], [300, '300']], value: 100 },
-    { k: 'answers', label: 'Include answers', type: 'check', value: true },
-  ],
   async *run(c, x) {
     if (!c.words?.trim()) throw new Plain('Stack Exchange needs words to search for.');
     const site = (c.site || 'stackoverflow').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/\.stackexchange\.com$|\.com$/, '');
@@ -166,7 +191,7 @@ const STACK = {
         if (!r.has_more || page * 100 >= c.max) break;
       }
     }
-    if (c.answers) for (let i = 0; i < ids.length; i += 50) for (let page = 1; page <= 3; page++) {
+    if (c.replies) for (let i = 0; i < ids.length; i += 50) for (let page = 1; page <= 3; page++) {
       const r = await ask(`questions/${ids.slice(i, i + 50).join(';')}/answers`, { sort: 'votes', page });
       yield { data: r, hint: { site }, say: 'Reading answers', done: Math.min(1, (i + 50) / ids.length) };
       if (!r.has_more) break;
@@ -178,31 +203,46 @@ const STACK = {
 export const LEMMY_SITES = ['lemmy.world', 'lemmy.ml', 'programming.dev', 'sh.itjust.works', 'lemmy.ca', 'feddit.org', 'lemmy.dbzer0.com'];
 const LEMMY = {
   id: 'lemmy', name: 'Lemmy', about: 'Open, federated communities similar to Reddit. No login, always current.',
-  fields: [
-    { k: 'site', label: 'Server', type: 'select', options: LEMMY_SITES.map((s) => [s, s]), value: 'lemmy.world' },
-    { k: 'community', label: 'Community', placeholder: 'any', hint: 'For example technology@lemmy.world' },
-    { k: 'order', label: 'Prefer', type: 'select', options: [['TopAll', 'highest voted'], ['New', 'newest']], value: 'TopAll' },
-    { k: 'max', label: 'Items', type: 'select', options: [[100, '100'], [300, '300'], [1000, '1,000']], value: 300 },
-    { k: 'threads', label: 'Read comments on', type: 'select', options: [[0, 'no threads'], [10, 'the 10 most discussed'], [30, 'the 30 most discussed']], value: 10 },
-  ],
   async *run(c, x) {
-    if (!c.words?.trim()) throw new Plain('Lemmy needs words to search for.');
     const site = LEMMY_SITES.includes(c.site) ? c.site : LEMMY_SITES[0];
     const api = `https://${site}/api/v3`;
-    const o = { ...x, name: site, gap: 400, explain: { 404: `${site} doesn't know that community. Check the spelling, for example technology@lemmy.world.` } };
+    const o = { ...x, name: site, gap: 400, explain: { 400: `${site} doesn't know that community. Check the spelling, for example technology@lemmy.world.`, 404: `${site} doesn't know that community. Check the spelling, for example technology@lemmy.world.` } };
+    const after = epoch(c.after);
+    const before = epoch(c.before);
+    // Lemmy can't filter by date, so that happens here.
+    const inside = (row) => { const t = Date.parse((row.comment ?? row.post).published) / 1000; return !(after && t < after) && !(before && t >= before); };
+    if (c.whole) {
+      const community = (c.community ?? '').trim().replace(/^!/, '');
+      if (!community) throw new Plain('Name a community, for example technology@lemmy.world.');
+      let total = 0;
+      for (const [path, key] of [['post/list', 'posts'], ...(c.replies ? [['comment/list', 'comments']] : [])]) {
+        for (let page = 1; total < WHOLE_LIMIT; page++) {
+          const r = await get(url(`${api}/${path}`, { community_name: community, sort: 'New', type_: 'All', limit: 50, page }), o);
+          const rows = r[key] ?? [];
+          const keep = rows.filter(inside);
+          total += keep.length;
+          if (keep.length) yield { data: { [key]: keep }, hint: { site }, say: `${community}: ${total.toLocaleString('en')} so far, reading ${key}` };
+          if (rows.length < 50 || (after && !inside(rows.at(-1)) && Date.parse((rows.at(-1).comment ?? rows.at(-1).post).published) / 1000 < after)) break;
+        }
+      }
+      return;
+    }
+    if (!c.words?.trim()) throw new Plain('Lemmy needs words to search for.');
     const found = [];
     for (const words of either(c.words)) for (const type_ of ['Posts', 'Comments']) {
       for (let page = 1; page * 50 <= Math.max(50, c.max / 2); page++) {
-        const r = await get(url(`${api}/search`, { q: words, type_, sort: c.order, listing_type: 'All', limit: 50, page, community_name: c.community?.replace(/^!/, '') }), o);
+        const r = await get(url(`${api}/search`, { q: words, type_, sort: 'TopAll', listing_type: 'All', limit: 50, page }), o);
         const rows = [...(r.posts ?? []), ...(r.comments ?? [])];
         if (!rows.length) break;
-        found.push(...(r.posts ?? []));
-        yield { data: { posts: r.posts, comments: r.comments }, hint: { site }, say: `${type_}, page ${page}` };
+        const posts = (r.posts ?? []).filter(inside);
+        found.push(...posts);
+        yield { data: { posts, comments: (r.comments ?? []).filter(inside) }, hint: { site }, say: `${type_}, page ${page}` };
         if (rows.length < 50) break;
       }
     }
-    const top = found.filter((p) => p.counts?.comments > 0).sort((a, b) => b.counts.comments - a.counts.comments).slice(0, c.threads);
-    for (const [i, p] of top.entries()) yield { data: await get(url(`${api}/comment/list`, { post_id: p.post.id, sort: 'Top', limit: 50, max_depth: 8, type_: 'All' }), o), hint: { site }, say: `Reading comments, thread ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    if (!c.replies) return;
+    const top = found.filter((p) => p.counts?.comments > 0).sort((a, b) => b.counts.comments - a.counts.comments).slice(0, 100);
+    for (const [i, p] of top.entries()) yield { data: await get(url(`${api}/comment/list`, { post_id: p.post.id, sort: 'Top', limit: 50, max_depth: 8, type_: 'All' }), o), hint: { site }, say: `Reading replies, post ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
   },
   async check(o) { const x = { ...o, tries: 1 }; const r = await get('https://lemmy.world/api/v3/post/list?limit=1&sort=New', { ...x, name: 'lemmy.world' }); return { ok: !!r.posts?.length, text: 'Working and up to date.' }; },
 };
@@ -210,13 +250,6 @@ const LEMMY = {
 const GH = 'https://api.github.com';
 const GITHUB = {
   id: 'github', name: 'GitHub issues', about: 'Bug reports and feature requests. No login, about 10 searches a minute.',
-  fields: [
-    { k: 'repo', label: 'Repository', placeholder: 'any', hint: 'owner/name, or leave blank' },
-    { k: 'after', label: 'From', type: 'date' }, { k: 'before', label: 'Until', type: 'date' },
-    { k: 'order', label: 'Prefer', type: 'select', options: [['reactions', 'most reactions'], ['comments', 'most discussed'], ['created', 'newest']], value: 'reactions' },
-    { k: 'max', label: 'Issues', type: 'select', options: [[100, '100'], [300, '300'], [1000, '1,000']], value: 100 },
-    { k: 'threads', label: 'Read comments on', type: 'select', options: [[0, 'no issues'], [10, 'the 10 most discussed'], [30, 'the 30 most discussed']], value: 10 },
-  ],
   async *run(c, x) {
     const repo = c.repo?.trim().replace(/^https?:\/\/github\.com\//, '').split('/').slice(0, 2).join('/');
     if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Plain('Write the repository as owner/name, for example obsidianmd/obsidian-releases.');
@@ -225,14 +258,16 @@ const GITHUB = {
     const found = [];
     for (const words of either(c.words)) for (let page = 1; page * 100 <= c.max; page++) {
       const q = [words, 'is:issue', repo && `repo:${repo}`, (c.after || c.before) && `created:${c.after || '*'}..${c.before || '*'}`].filter(Boolean).join(' ');
-      const r = await get(url(`${GH}/search/issues`, { q, sort: c.order, order: 'desc', per_page: 100, page }), o);
+      const r = await get(url(`${GH}/search/issues`, { q, sort: 'reactions', order: 'desc', per_page: 100, page }), o);
       if (!r.items?.length) break;
       found.push(...r.items);
       yield { data: { items: r.items }, say: `${found.length} issues` };
       if (r.items.length < 100) break;
     }
-    const top = found.filter((i) => i.comments > 0).sort((a, b) => b.comments - a.comments).slice(0, c.threads);
-    for (const [i, p] of top.entries()) yield { data: await get(`${p.comments_url}?per_page=100`, { ...o, gap: 300 }), say: `Reading comments, issue ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
+    if (!c.replies) return;
+    // Without a login GitHub allows 60 of these an hour.
+    const top = found.filter((i) => i.comments > 0).sort((a, b) => b.comments - a.comments).slice(0, 30);
+    for (const [i, p] of top.entries()) yield { data: await get(`${p.comments_url}?per_page=100`, { ...o, gap: 300 }), say: `Reading replies, issue ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
   },
   async check(o) { const x = { ...o, tries: 1 }; const r = await get(`${GH}/rate_limit`, { ...x, name: 'GitHub' }); return { ok: r.resources.core.remaining > 0, text: `Working. ${r.resources.core.remaining} of ${r.resources.core.limit} requests left this hour.` }; },
 };
@@ -240,21 +275,16 @@ const GITHUB = {
 const YT = 'https://www.googleapis.com/youtube/v3';
 export const videoIds = (s) => [...new Set([...String(s ?? '').matchAll(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/g)].map((m) => m[1]))];
 const YOUTUBE = {
-  id: 'youtube', name: 'YouTube comments', about: 'Comments through YouTube\'s official API, with your own free key.', needsKey: true,
-  fields: [
-    { k: 'videos', label: 'Video links', type: 'area', placeholder: 'https://www.youtube.com/watch?v=…', hint: 'Leave blank to search for videos using the words above' },
-    { k: 'count', label: 'Videos when searching', type: 'select', options: [[5, '5'], [10, '10'], [25, '25']], value: 10 },
-    { k: 'max', label: 'Comments per video', type: 'select', options: [[100, '100'], [300, '300'], [1000, '1,000']], value: 100 },
-  ],
+  id: 'youtube', name: 'YouTube comments', about: 'Comments through YouTube\'s official API, with your own free key.',
   async *run(c, x) {
-    if (!x.key) throw new Plain('Add your YouTube API key first.');
+    if (!x.key) throw new Plain('YouTube needs your free API key. Add it under the platforms.');
     const bad = 'YouTube didn\'t accept that API key. Check that you copied all of it and that "YouTube Data API v3" is enabled for it.';
     const o = { ...x, name: 'YouTube', gap: 120, explain: { quotaExceeded: 'Your YouTube key has used its free quota for today. It resets at midnight Pacific time.', keyInvalid: bad, badRequest: bad, accessNotConfigured: 'This key\'s project doesn\'t have "YouTube Data API v3" turned on. Enable it in Google Cloud, wait a minute, and try again.' } };
     let ids = videoIds(c.videos);
     if (c.videos?.trim() && !ids.length) throw new Plain('None of those look like YouTube video links.');
     if (!ids.length) {
       if (!c.words?.trim()) throw new Plain('Paste video links, or type words to search for.');
-      const r = await get(url(`${YT}/search`, { part: 'snippet', type: 'video', q: either(c.words).join('|'), maxResults: c.count, key: x.key }), o);
+      const r = await get(url(`${YT}/search`, { part: 'snippet', type: 'video', q: either(c.words).join('|'), maxResults: 10, key: x.key }), o);
       ids = (r.items ?? []).map((i) => i.id.videoId).filter(Boolean);
       if (!ids.length) return;
     }
@@ -285,7 +315,7 @@ export const byId = Object.fromEntries(LIVE.map((s) => [s.id, s]));
 
 /** A short name for a run, shown in the list of collections. */
 export function describe(id, c) {
-  const where = { reddit: list(c.subs).map((s) => `r/${cleanSub(s)}`).join(', '), stackexchange: c.site, lemmy: c.community || c.site, github: c.repo }[id];
-  const what = id === 'youtube' && c.videos?.trim() ? `${videoIds(c.videos).length} videos` : c.words?.trim() ? `“${c.words.trim()}”` : '';
+  const where = { reddit: list(c.subs).map((s) => `r/${cleanSub(s)}`).join(', '), stackexchange: c.site, lemmy: c.whole ? c.community : c.site, github: c.repo }[id];
+  const what = c.whole ? '' : id === 'youtube' && c.videos?.trim() ? `${videoIds(c.videos).length} videos` : c.words?.trim() ? `“${c.words.trim()}”` : '';
   return [byId[id].name, [where, what].filter(Boolean).join(' ')].filter(Boolean).join(': ');
 }

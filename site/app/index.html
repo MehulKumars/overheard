@@ -16,20 +16,12 @@
 <link rel="modulepreload" href="../js/app.js">
 </head>
 <body>
-<div class="app">
-  <header class="top">
-    <a class="brand" href="../" aria-label="Overheard, about this tool"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z" fill="#ffe83d"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z" fill="#1c1d3a"/></svg><span>Overheard</span></a>
-    <select id="project" aria-label="Project"></select>
-    <form class="scope" id="scope-form" role="search">
-      <label class="sr" for="scope">Filter everything</label>
-      <input id="scope" type="text" placeholder="Filter everything" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-      <button class="clear" id="clear" type="button" aria-label="Clear the filter" hidden>&times;</button>
-      <button class="help" id="help" type="button" aria-label="How to filter">?</button>
-    </form>
-  </header>
-  <nav class="nav" id="nav" aria-label="Screens"></nav>
-  <main class="main" id="main" tabindex="-1"><p class="soft">Starting the engine…</p><noscript><p class="note bad">Overheard runs inside your browser, so it needs JavaScript turned on.</p></noscript></main>
-</div>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#/" aria-label="Overheard, start a new search"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z" fill="#ffe83d"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z" fill="#1c1d3a"/></svg><span>Overheard</span></a>
+  <nav aria-label="Overheard"><a id="new" href="#/" hidden>New search</a><a href="../#sources">About</a><a href="#/settings">Settings</a></nav>
+</div></header>
+<section id="head" class="head" aria-label="This search" hidden></section>
+<main class="wrap" id="main" tabindex="-1"><p class="soft">Starting the engine…</p><noscript><p class="note bad">Overheard runs inside your browser, so it needs JavaScript turned on.</p></noscript></main>
 <div id="working" role="status" hidden>Reading through everything you collected…<progress aria-label="Working"></progress></div>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="../js/app.js"></script>

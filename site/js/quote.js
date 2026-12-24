@@ -1,37 +1,69 @@
-// A quote, and the thread it came from.
-import { h, fill, marked, day, num, count, PENS, SOURCES, toast } from './dom.js';
+// A post, a quote, and the conversation around it.
+import { h, fill, marked, day, num, count, SOURCES, toast } from './dom.js';
 import { app, pinned, togglePin } from './state.js';
 
-export function quoteCard(c, { title = true } = {}) {
-  const pin = h('button.link', { type: 'button', 'aria-pressed': String(pinned(c.id)), onclick: () => {
-    const on = togglePin(c, c.plain ?? '');
-    label(on);
-    toast(on ? 'Added to your brief.' : 'Removed from your brief.');
-  } });
+const safeLink = (url) => (/^https?:\/\//.test(url ?? '') ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Original') : null);
+
+/**
+ * One item in a list. Posts open in place to show every reply.
+ * `where` adds the thread's title above a comment, so it makes sense on its own.
+ */
+export function quoteCard(c, { title = true, where = false } = {}) {
+  const pin = h('button.link', { type: 'button', onclick: () => { const on = togglePin(c, c.plain ?? ''); label(on); toast(on ? 'Added to your brief.' : 'Removed from your brief.'); } });
   const label = (on) => { pin.textContent = on ? 'In brief' : 'Add to brief'; pin.setAttribute('aria-pressed', String(on)); };
   label(pinned(c.id));
-  const hasTitle = title && c.title?.length;
+  const text = h('div', {}, c.text?.length ? h('p.said', {}, marked(c.text)) : null);
+  const replies = h('div.replies', { hidden: true });
+  const open = c.kind === 'post' && c.have > 0
+    ? h('button.btn.quiet.slim', { type: 'button', 'aria-expanded': 'false', onclick: async (e) => {
+      const b = e.currentTarget;
+      if (replies.hidden && !replies.childElementCount) {
+        b.disabled = true;
+        try {
+          const t = await app.engine.call('thread', { id: c.id, q: app.q });
+          const [first, ...rest] = t.items;
+          if (first?.id === c.id && first.text.length) fill(text, h('p.said.full', {}, marked(first.text)));
+          fill(replies, tree(rest));
+        } catch (err) { fill(replies, h('p.note.bad', {}, err.message)); }
+        b.disabled = false;
+      }
+      replies.hidden = !replies.hidden;
+      b.setAttribute('aria-expanded', String(!replies.hidden));
+      b.textContent = replies.hidden ? `Show ${count(c.have, 'reply', 'replies')}` : 'Hide replies';
+    } }, `Show ${count(c.have, 'reply', 'replies')}`)
+    : c.kind !== 'post' ? h('button.link', { type: 'button', onclick: () => openThread(c.id) }, c.kind === 'transcript' ? 'Whole transcript' : 'Whole conversation') : null;
   return h('article.quote', {},
-    hasTitle ? h('h2', {}, marked(c.title)) : null,
-    c.text?.length ? h('p.said', {}, marked(c.text)) : null,
+    title && c.title?.length ? h('h2', {}, marked(c.title)) : where && c.heading ? h('p.small.soft', {}, `On “${c.heading}”`) : null,
+    text,
     h('div.foot', {},
       h('span', {}, c.community || SOURCES[c.src]),
       c.created > 0 && h('span', {}, day(c.created)),
       c.score !== 0 && h('span', {}, count(c.score, 'point')),
-      c.replies > 0 && h('span', {}, count(c.replies, 'reply', 'replies')),
+      c.replies > 0 && !c.have && h('span', {}, `${count(c.replies, 'reply', 'replies')} not fetched`),
       c.copies > 0 && h('span', { title: 'Nearly identical posts, folded into this one' }, `posted ${num(c.copies + 1)} times`),
-      c.suspicious && h('span', { style: { color: 'var(--bad)' } }, 'Contains instructions aimed at AI tools'),
-      c.signals?.length > 0 && h('span.dots', { title: c.signals.map((s) => PENS[s].name).join(', ') }, c.signals.map((s) => h(`i.pen-${s}`)), h('span.sr', {}, c.signals.map((s) => PENS[s].name).join(', '))),
-      h('span.end', {}, pin, h('button.link', { type: 'button', onclick: () => openThread(c.id) }, c.kind === 'transcript' ? 'Whole transcript' : 'Whole thread'), safeLink(c.url))));
+      c.suspicious && h('span', { style: { color: 'var(--bad)' } }, 'Contains instructions aimed at AI tools')),
+    h('div.acts', {}, open, pin, safeLink(c.url)),
+    replies);
 }
 
-function safeLink(url) {
-  return /^https?:\/\//.test(url ?? '') ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Original') : null;
+/** Replies, and replies to those, as deep as they go. Each branch folds away. */
+export function tree(items) {
+  const root = h('div.tree');
+  const path = [{ depth: -1, el: root }];
+  for (const c of items) {
+    while (path.at(-1).depth >= c.depth) path.pop();
+    const kids = h('div.kids');
+    path.at(-1).el.append(h('details.reply', { open: true, class: c.focus ? 'focus' : '' },
+      h('summary', {}, h('span', {}, count(c.score, 'point')), c.created ? h('span', {}, day(c.created)) : null, c.orphan ? h('span', {}, 'answering a comment that was deleted or not fetched') : null),
+      h('p.said.full', {}, marked(c.text)), kids));
+    path.push({ depth: c.depth, el: kids });
+  }
+  return root;
 }
 
 export async function openThread(id) {
-  const body = h('div', { 'aria-busy': 'true' });
-  const heading = h('h2', { id: 'th', tabindex: '-1' }, 'Loading thread');
+  const body = h('div.thread', { 'aria-busy': 'true' });
+  const heading = h('h2', { id: 'th', tabindex: '-1' }, 'Opening');
   const d = h('dialog.panel', { 'aria-labelledby': 'th' }, h('div.head', {}, heading, h('button.btn.quiet.slim', { type: 'button', onclick: () => d.close() }, 'Close')), body);
   d.addEventListener('close', () => d.remove());
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
@@ -39,11 +71,10 @@ export async function openThread(id) {
   d.showModal();
   try {
     const t = await app.engine.call('thread', { id, q: app.q });
-    heading.textContent = t.heading || 'Thread';
-    fill(body, t.items.map((c) => h('div.reply', { class: c.focus ? 'focus' : '', style: { '--depth': c.depth } },
-      c.title.length > 0 && c.depth === 0 && t.items.length > 1 ? null : c.title.length ? h('p.said', {}, h('b', {}, marked(c.title))) : null,
-      c.text.length ? h('p.said', {}, marked(c.text)) : null,
-      h('div.row.small.soft', {}, [c.kind === 'transcript' ? null : count(c.score, 'point'), c.created ? day(c.created) : null].filter(Boolean).map((x) => h('span', {}, x)), safeLink(c.url)))));
+    heading.textContent = t.heading || 'Conversation';
+    const post = t.items[0]?.kind === 'post' ? t.items[0] : null;
+    if (t.items[0]?.kind === 'transcript') fill(body, t.items.map((c) => h('p.said.full', { class: c.focus ? 'focus' : '' }, marked(c.text))));
+    else fill(body, post ? h('div.stack', { class: post.focus ? 'focus' : '' }, post.text.length ? h('p.said.full', {}, marked(post.text)) : null, h('div.row.small.soft', {}, h('span', {}, count(post.score, 'point')), post.created ? h('span', {}, day(post.created)) : null, safeLink(post.url))) : null, tree(post ? t.items.slice(1) : t.items));
     body.removeAttribute('aria-busy');
     body.querySelector('.focus')?.scrollIntoView({ block: 'center' });
   } catch (e) { fill(body, h('p.note.bad', {}, e.message)); }

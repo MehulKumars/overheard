@@ -1,5 +1,6 @@
 import { h, fill, toast, count, download, slug } from '../dom.js';
-import { app } from '../state.js';
+import { app, go as show, newProject, save as keep } from '../state.js';
+import { openProject, free } from '../projects.js';
 import { importFiles } from '../collect.js';
 
 const clock = (t) => { const s = Math.floor(t); const p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
@@ -92,14 +93,14 @@ export default async function view(el) {
   };
 
   fill(el,
-    h('header', {}, h('h1', {}, 'Video'), h('p.soft', {}, 'Turn a recording into notes: a picture each time the screen changes, placed beside what was being said. The video is read on this computer and never uploaded.')),
+    h('div.stack', { style: { 'margin-bottom': '2rem' } }, h('p', {}, h('a', { href: '#/' }, 'Back to search')), h('h1', {}, 'Turn a video into notes'), h('p.soft', {}, 'You get a picture each time the screen changes, beside what was being said. The video is read on this computer and never uploaded.')),
     h('form.stack.wide', { onsubmit: run },
       h('div.sheet.split', {},
         h('div.stack', {}, h('div.field', {}, h('label', { for: 'v-file' }, 'Video file'), file, h('small', {}, 'A screen recording, webinar, lecture or call you have the right to use')),
           h('div.field', {}, h('label', { for: 'v-sense' }, 'How much must change'), sense, h('small', { id: 'v-sense-help' }, 'Left catches small changes in an app. Right suits talking heads and fast cuts.'))),
         h('div.stack', {}, h('div.field', {}, h('label', { for: 'v-title' }, 'Title'), title), h('div.field', {}, h('label', { for: 'v-url' }, 'Link (optional)'), url, h('small', {}, 'With a YouTube link, each passage points to its moment in the video')))),
       h('div.sheet.stack', {}, h('div.field', {}, h('label', { for: 'v-text' }, 'Transcript (optional)'), text), h('div.row.apart', {}, h('div.field', {}, h('label', { for: 'v-tfile' }, 'or open an .srt or .vtt file'), tfile),
-        h('button.btn.quiet.slim', { type: 'button', onclick: async () => { if (!meta.transcript.trim()) { toast('Paste a transcript first.'); return; } await importFiles([new File([meta.transcript], meta.title || 'Transcript')], { title: meta.title, url: meta.url }); toast(app.runs[0]?.say ?? 'Added.'); } }, 'Add transcript to this project'))),
+        h('button.btn.quiet.slim', { type: 'button', onclick: async () => { if (!meta.transcript.trim()) { toast('Paste a transcript first.'); return; } if (!(await free())) return; openProject(newProject(meta.title || 'Transcript')); await keep(); await importFiles([new File([meta.transcript], meta.title || 'Transcript')], { title: meta.title, url: meta.url }); show('posts'); } }, 'Search this transcript'))),
       h('div.row', {}, go), status, bar, save, grid));
   draw();
 }

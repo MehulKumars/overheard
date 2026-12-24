@@ -12,7 +12,7 @@ export default async function view(el, fresh) {
     return have.length ? h('div.strip', { role: 'img', 'aria-label': have.map(([c, n]) => `${PENS[c].name} ${n}`).join(', '), title: have.map(([c, n]) => `${PENS[c].name} ${n}`).join(', ') }, have.map(([c, n]) => h(`i.pen-${c}`, { style: { flex: n } }))) : null;
   };
   fill(el,
-    h('header', {}, h('h1', {}, 'Themes'), h('p.soft', {}, `Phrases that different people keep using, across ${count(r.scope, 'item')}. Hide the ones that don't help and the list closes up.`)),
+    h('p.lead.soft', {}, 'Phrases that many different people use.'),
     h('div.stack', {}, noteList(r.notes),
       r.themes.length ? h('div.legend', { 'aria-hidden': 'true' }, Object.entries(PENS).map(([k, p]) => h(`span.pen-${k}`, {}, h('i', { style: { background: 'var(--bar)', height: '.5rem' } }), p.name))) : null,
       r.themes.length ? h('div.quotes', {}, r.themes.map((t) => {
@@ -21,7 +21,7 @@ export default async function view(el, fresh) {
         return h('div.theme', {},
           h('div', {}, h('h2', {}, t.label), h('p.small.soft', {}, `${count(t.voices, 'person', 'people')}, ${count(t.items, 'item')}`), strip(t)),
           h('p.said', {}, marked(t.quotes[0]?.text)),
-          h('div.row', { style: { 'align-self': 'start' } }, toggle, h('button.link', { type: 'button', onclick: () => go('read', `${app.q} "${t.label}"`.trim()) }, 'Read all'), h('button.link', { type: 'button', 'aria-label': `Hide ${t.label}`, onclick: () => hide(t.label) }, 'Hide')), more);
+          h('div.row', { style: { 'align-self': 'start' } }, toggle, h('button.link', { type: 'button', onclick: () => go('posts', `${app.q} "${t.label}"`.trim()) }, 'Read all'), h('button.link', { type: 'button', 'aria-label': `Hide ${t.label}`, onclick: () => hide(t.label) }, 'Hide')), more);
       })) : empty('Not enough to go on yet', 'Themes appear once a few people use the same phrase. Collect more, or widen your filter.'),
       mute.length ? h('p.small.soft', {}, `${num(mute.length)} hidden: ${mute.join(', ')}. `, h('button.link', { type: 'button', onclick: async () => { app.project.mute = []; await save(); app.render(); } }, 'Show them again')) : null));
 }

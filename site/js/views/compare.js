@@ -16,7 +16,7 @@ export default async function view(el, fresh) {
   const oneSided = r?.moves.filter((m) => !(m.from && m.to)) ?? [];
   const found = r?.rows.some((x) => x.items);
   fill(el,
-    h('header', {}, h('h1', {}, 'Compare'), h('p.soft', {}, 'Put products, places or ideas side by side and see what people say about each.')),
+    h('p.lead.soft', {}, 'Put products, places or ideas side by side and see what people say about each.'),
     h('div.stack.wide', {}, form, noteList(r?.notes),
       !r ? null : !found ? empty('None of those names come up', 'Check the spelling, or collect posts that mention them.') : [
         h('section.stack', {}, h('div.scroll', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th.num', {}, 'People'), h('th.num', {}, 'Items'), h('th.num', {}, 'Positive'), h('th.num', {}, 'Negative'), h('th', {}, 'Mostly about'))),

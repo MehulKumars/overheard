@@ -365,7 +365,9 @@ fn lemmy(v: &Value, h: &Hint, out: &mut Sink) -> Known {
     } else {
         s(post, "ap_id").to_string()
     };
-    let pid = format!("lemmy:{ap}");
+    // Lemmy describes nesting with the server's own numbers, so ids are built from those.
+    let home = if h.site.is_empty() { host(&ap) } else { h.site.clone() };
+    let pid = format!("lemmy:{home}/p{}", id_text(post, "id"));
     let voice = voice(h.salt, "lemmy", who.trim_end_matches('@'));
     out.label = "Lemmy".into();
     if creator.and_then(|c| c.get("bot_account")).and_then(Value::as_bool) == Some(true) {
@@ -373,7 +375,10 @@ fn lemmy(v: &Value, h: &Hint, out: &mut Sink) -> Known {
     }
     let dead = |x: &Value| ["deleted", "removed"].iter().any(|k| x.get(*k).and_then(Value::as_bool) == Some(true));
     if let Some(c) = comment {
-        let id = format!("lemmy:{}", s(c, "ap_id"));
+        let id = format!("lemmy:{home}/c{}", id_text(c, "id"));
+        // "0.12.34" means comment 34 answers comment 12. "0.12" answers the post.
+        let above = s(c, "path").rsplit('.').nth(1).filter(|x| *x != "0" && !x.is_empty());
+        let parent = above.map(|x| format!("lemmy:{home}/c{x}")).unwrap_or_else(|| pid.clone());
         if dead(c) {
             out.deleted += 1;
             return Some((id, pid));
@@ -392,7 +397,7 @@ fn lemmy(v: &Value, h: &Hint, out: &mut Sink) -> Known {
             replies: n(counts, "child_count").max(0) as u32,
             created: when(c, "published"),
             url: s(c, "ap_id").into(),
-            parent: pid.clone(),
+            parent,
             thread: pid.clone(),
             ..Doc::default()
         });
@@ -1486,6 +1491,12 @@ mod tests {
         let o = run(yt, named(""));
         assert_eq!((o.docs[0].body.as_str(), o.docs[0].expires), ("a < b & c", 1_700_000_000 + 30 * 86400));
         assert!(!o.docs[0].countable());
+        let reply = r#"{"comments":[{"comment":{"id":34,"content":"nested","path":"0.12.34","ap_id":"https://lemmy.world/comment/34"},"post":{"id":1,"name":"Hello","ap_id":"https://lemmy.world/post/1"},"counts":{"score":1}},{"comment":{"id":12,"content":"top","path":"0.12","ap_id":"https://lemmy.world/comment/12"},"post":{"id":1,"name":"Hello","ap_id":"https://lemmy.world/post/1"},"counts":{"score":1}}]}"#;
+        let o = run(reply, named(""));
+        assert_eq!(
+            (o.docs[0].parent.as_str(), o.docs[1].parent.as_str()),
+            ("lemmy:lemmy.world/c12", "lemmy:lemmy.world/p1")
+        );
         let dc = r#"{"id":7,"title":"Topic","slug":"topic","post_stream":{"posts":[{"post_number":1,"cooked":"<p>first</p>","username":"a","created_at":"2024-05-01T12:00:00Z"},{"post_number":2,"cooked":"<p>second</p>","username":"b","created_at":"2024-05-01T12:00:00Z","reply_to_post_number":null}]}}"#;
         assert_eq!(run(dc, named("7.json")).docs.len(), 2);
     }

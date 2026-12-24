@@ -69,7 +69,17 @@ impl<'a> View<'a> {
     pub fn card(&self, i: u32) -> Value {
         let d = &self.docs[i as usize];
         json!({"id": d.id, "src": d.src, "kind": d.kind, "community": d.community, "score": d.score, "replies": d.replies, "created": d.created, "url": d.url, "thread": d.thread,
-            "heading": self.heading(i), "signals": self.ix.categories(i, 2), "copies": self.ix.copies.get(&i).copied().unwrap_or(0), "suspicious": self.ix.suspicious[i as usize]})
+            "have": self.gathered(i), "heading": self.heading(i), "signals": self.ix.categories(i, 2), "copies": self.ix.copies.get(&i).copied().unwrap_or(0), "suspicious": self.ix.suspicious[i as usize]})
+    }
+
+    /// How many replies to this post were collected, at any depth.
+    fn gathered(&self, i: u32) -> usize {
+        let d = &self.docs[i as usize];
+        if d.kind == "post" {
+            self.ix.threads.get(&d.id).map_or(0, |t| t.len().saturating_sub(1))
+        } else {
+            0
+        }
     }
 
     pub fn search(&self, q: &str, sort: Sort, offset: usize, limit: usize) -> Value {
@@ -95,7 +105,11 @@ impl<'a> View<'a> {
     /// A whole thread in reading order, with everything marked up.
     pub fn thread(&self, id: &str, q: &str) -> Value {
         let query = Query::parse(q, self.now);
-        let Some(at) = self.docs.iter().position(|d| d.id == id) else { return json!({"items": []}) };
+        // Most requests are for a thread's own id, which the index can find without a scan.
+        let quick = self.ix.threads.get(id).and_then(|m| m.iter().find(|i| self.docs[**i as usize].id == id).or(m.first()));
+        let Some(at) = quick.map(|i| *i as usize).or_else(|| self.docs.iter().position(|d| d.id == id)) else {
+            return json!({"items": []});
+        };
         let root = if self.docs[at].thread.is_empty() { &self.docs[at].id } else { &self.docs[at].thread };
         let members = self.ix.threads.get(root).cloned().unwrap_or_default();
         let ids: HashSet<&str> = members.iter().map(|i| self.docs[*i as usize].id.as_str()).collect();
@@ -117,7 +131,7 @@ impl<'a> View<'a> {
         let mut seen = HashSet::new();
         let mut items = Vec::new();
         while let Some((i, depth)) = stack.pop() {
-            if !seen.insert(i) || items.len() >= 2000 {
+            if !seen.insert(i) || items.len() >= 5000 {
                 continue;
             }
             let d = &self.docs[i as usize];
@@ -129,6 +143,8 @@ impl<'a> View<'a> {
             c["depth"] = json!(depth);
             c["links"] = json!(d.links);
             c["focus"] = json!(d.id == id);
+            // The comment this answers was deleted, or never collected.
+            c["orphan"] = json!(depth == 0 && !d.parent.is_empty() && d.parent != d.thread);
             items.push(c);
             if let Some(k) = kids.get_mut(d.id.as_str()) {
                 k.sort_by_key(|i| self.docs[*i as usize].score);
@@ -138,6 +154,19 @@ impl<'a> View<'a> {
             }
         }
         json!({"heading": self.heading(at as u32), "items": items})
+    }
+
+    /// The items of one thread in reading order, with how deeply each is nested.
+    pub fn nested(&self, root: &str) -> Vec<(u32, usize)> {
+        let t = self.thread(root, "");
+        let at: HashMap<&str, u32> =
+            self.ix.threads.get(root).into_iter().flatten().map(|i| (self.docs[*i as usize].id.as_str(), *i)).collect();
+        t["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| Some((*at.get(c["id"].as_str()?)?, c["depth"].as_u64()? as usize)))
+            .collect()
     }
 
     fn quote(&self, x: &Quote, extra: Vec<Mark>) -> Value {

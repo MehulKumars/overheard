@@ -15,28 +15,49 @@ page.on('response', async (r) => { if (!r.url().startsWith(site.url) && r.status
 page.on('requestfailed', (r) => { if (!r.url().startsWith(site.url)) console.log(`  failed: ${r.failure()?.errorText} ${r.url().replace(/key=[^&]+/, 'key=…')}`); });
 const rows = [];
 const jobs = [
-  ['Reddit archive', 'sync', async () => { await page.fill('#reddit-subs', 'ObsidianMD'); await page.fill('#reddit-after', '2026-01-01'); await page.selectOption('#reddit-max', '100'); await page.selectOption('#reddit-threads', '10'); }],
-  ['Hacker News', 'mechanical keyboard', async () => page.selectOption('#hackernews-max', '100')],
-  ['Stack Exchange', 'battery drain', async () => page.fill('#stackexchange-site', 'android')],
-  ['Lemmy', 'keyboard', async () => page.selectOption('#lemmy-max', '100')],
-  ['GitHub issues', 'offline mode', async () => {}],
-  ...(process.env.YOUTUBE_KEY ? [['YouTube comments', 'mechanical keyboard', async () => { await page.selectOption('#youtube-count', '5'); await page.fill('#yt-key', process.env.YOUTUBE_KEY); await page.click('text=Save key'); }]] : []),
+  ['Reddit', 'sync', async () => page.fill('#subs', 'ObsidianMD')],
+  ['Hacker News', 'mechanical keyboard', async () => {}],
+  ['Stack Exchange', 'battery drain', async () => { await page.click('text=More options'); await page.fill('#site', 'android'); }],
+  ['Lemmy', 'keyboard', async () => {}],
+  ['GitHub', 'offline mode', async () => {}],
+  ...(process.env.YOUTUBE_KEY ? [['YouTube', 'mechanical keyboard', async () => { await page.fill('#yt-key', process.env.YOUTUBE_KEY); await page.click('text=Save key'); await page.waitForSelector('#videos'); }]] : []),
 ];
+const finish = async (name) => {
+  await page.waitForSelector('#head:not([hidden])');
+  await page.waitForFunction(() => !document.querySelector('.job.running'), null, { timeout: 400000 }).catch(() => {});
+  const jobText = await page.locator('.job').allInnerTexts();
+  const said = [(await page.locator('#head h1 + p').innerText()).trim(), ...jobText.map((t) => t.replace(/\s+/g, ' '))].join(' | ');
+  rows.push([name, /^[1-9][\d,]* posts? /.test(said) && !jobText.length, said]);
+  console.log(name.padEnd(24), said);
+};
 for (const [name, words, prepare] of jobs) {
   // A fresh load each time, so one source can't affect the next.
   await page.goto('about:blank');
-  await page.goto(`${site.url}/app/#/collect`);
-  await page.waitForSelector('.kinds');
-  for (const c of await page.locator('.kind input:checked').all()) await c.uncheck();
-  await page.locator('.kind', { hasText: name }).locator('input').check();
+  await page.goto(`${site.url}/app/`);
+  await page.waitForSelector('#words');
+  while (await page.locator('.chip input:checked').count()) await page.locator('.chip input:checked').first().uncheck();
+  await page.locator('.chip', { hasText: name }).locator('input').check();
   await page.fill('#words', words);
+  await page.selectOption('.quiet select[aria-label="How many"]', '100');
   await prepare();
-  await page.click('form button[type=submit]');
-  await page.waitForFunction(() => document.querySelector('.run') && !document.querySelector('.run progress'), null, { timeout: 240000 }).catch(() => {});
-  const said = (await page.locator('.run p.small').first().innerText()).trim();
-  rows.push([name, /^Added [\d,]+ item/.test(said), said]);
-  console.log(name.padEnd(18), said);
+  await page.click('.searchbox button');
+  await finish(name);
 }
+// A whole community, with replies to replies.
+await page.goto('about:blank');
+await page.goto(`${site.url}/app/`);
+await page.click('button:has-text("Whole subreddit")');
+await page.locator('.chip', { hasText: 'Lemmy' }).click();
+await page.fill('#whole', 'mechanical_keyboards@programming.dev');
+await page.selectOption('.quiet select', '');
+await page.click('button:has-text("Get this community")');
+await finish('A whole Lemmy community');
+await page.selectOption('select[aria-label="Order"]', 'discussed').catch(() => {});
+await page.waitForTimeout(1500);
+await page.locator('.acts button:has-text("Show")').first().click().catch(() => {});
+await page.waitForTimeout(800);
+console.log('  deepest reply shown:', await page.evaluate(() => { let max = 0; for (const r of document.querySelectorAll('.reply')) { let d = 0; for (let e = r; e; e = e.parentElement) if (e.classList.contains('reply')) d++; max = Math.max(max, d); } return max; }), 'levels');
+
 let archiveDown = false;
 if (!rows[0][1]) {
   archiveDown = true;
@@ -54,7 +75,7 @@ await page.goto(`${site.url}/app/#/settings`);
 await page.click('#check');
 await page.waitForFunction(() => !document.querySelector('#check').disabled, null, { timeout: 60000 }).catch(() => {});
 console.log(`\n${(await page.locator('.runs').innerText()).replace(/\n+/g, '\n')}`);
-await page.goto(`${site.url}/app/#/signals`);
+await page.goto(`${site.url}/app/#/highlights`);
 await page.waitForSelector('.pens');
 console.log(`\n${(await page.locator('.pens').innerText()).replace(/\n/g, ' ')}`);
 if (blocked.length) console.log('\nBlocked:', blocked);
@@ -63,4 +84,5 @@ await browser.close();
 site.close();
 // An outage at the archive isn't something this project can fix, so it's a warning rather than a failure.
 if (archiveDown) console.log('::warning::The Reddit archive is down: it refuses the examples in its own documentation too.');
-process.exitCode = rows.some((r) => !r[1] && !(archiveDown && r[0] === 'Reddit archive')) ? 1 : 0;
+// Test machines share addresses, so a used-up hourly limit is somebody else's doing.
+process.exitCode = rows.some((r) => !r[1] && !(archiveDown && r[0] === 'Reddit') && !/request limit is used up/.test(r[2])) ? 1 : 0;

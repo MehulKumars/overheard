@@ -1,7 +1,6 @@
 import { h, fill, toast, confirmBox } from '../dom.js';
 import { LIVE } from '../sources.js';
 import { store } from '../store.js';
-import { exportProject, deleteProject, renameProject, openProjectFile } from '../projects.js';
 
 export const theme = {
   get: () => { try { return localStorage.getItem('overheard-theme') ?? 'auto'; } catch { return 'auto'; } },
@@ -11,6 +10,7 @@ export const theme = {
 export default async function view(el) {
   const key = await store.setting('youtube-key').catch(() => null);
   const used = await navigator.storage?.estimate?.().catch(() => null);
+  const keyInput = h('input', { id: 'yk', type: 'password', value: key ?? '', autocomplete: 'off', placeholder: 'None saved' });
   const checks = h('div.runs', {}, LIVE.map((s) => h('div.run', {}, h('p', {}, h('b', {}, s.name)), h('span', {}, 'Not checked yet'))));
   const check = async (e) => {
     e.currentTarget.disabled = true;
@@ -22,16 +22,13 @@ export default async function view(el) {
     }));
     document.getElementById('check').disabled = false;
   };
-  const open = h('input.sr', { id: 'pf', type: 'file', accept: '.json', onchange: (e) => e.target.files[0] && openProjectFile(e.target.files[0]) });
-  fill(el,
-    h('header', {}, h('h1', {}, 'Settings')),
+  fill(el, h('div.home.stack.wide', {},
+    h('h1', {}, 'Settings'),
     h('div.stack.wide', {},
-      h('section.stack', {}, h('h2', {}, 'This project'),
-        h('p.soft', {}, 'A project file holds the posts, your evidence and your settings. Use it as a backup, or to move to another computer.'),
-        h('div.row', {}, h('button.btn.quiet', { type: 'button', onclick: exportProject }, 'Save project file'), h('label.btn.quiet', { for: 'pf' }, 'Open project file'), open, h('button.btn.quiet', { type: 'button', onclick: renameProject }, 'Rename'), h('button.btn.quiet', { type: 'button', onclick: deleteProject }, 'Delete project'))),
-      h('section.stack', {}, h('div.row.apart', {}, h('h2', {}, 'Are the sources working?'), h('button.btn.quiet.slim', { id: 'check', type: 'button', onclick: check }, 'Check now')), checks),
-      h('section.stack', {}, h('h2', {}, 'Appearance'), h('div.field', { style: { 'max-width': '14rem' } }, h('label', { for: 'theme' }, 'Colours'), h('select', { id: 'theme', onchange: (e) => theme.apply(e.target.value) }, [['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => h('option', { value: v, selected: v === theme.get() }, t))))),
+      h('section.stack', {}, h('div.row.apart', {}, h('h2', {}, 'Are the platforms answering?'), h('button.btn.quiet.slim', { id: 'check', type: 'button', onclick: check }, 'Check now')), checks),
+      h('section.stack', {}, h('h2', {}, h('label', { for: 'theme' }, 'Colours')), h('div', { style: { 'max-width': '14rem' } }, h('select', { id: 'theme', onchange: (e) => theme.apply(e.target.value) }, [['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => h('option', { value: v, selected: v === theme.get() }, t))))),
+      h('section.stack', {}, h('h2', {}, h('label', { for: 'yk' }, 'YouTube API key')), h('div.row', {}, h('div', { style: { flex: '0 1 22rem' } }, keyInput), h('button.btn.quiet', { type: 'button', onclick: async () => { await store.set('youtube-key', keyInput.value.trim() || null); toast(keyInput.value.trim() ? 'Key saved in this browser.' : 'Key removed.'); } }, 'Save key'))),
       h('section.stack', {}, h('h2', {}, 'Your data'),
-        h('ul.bullets', {}, h('li', {}, 'Everything is kept in this browser', used?.usage ? `, using ${(used.usage / 1e6).toFixed(used.usage > 1e8 ? 0 : 1)} MB` : '', '. Clearing site data deletes it, so save a project file for anything you\'d miss.'), h('li', {}, 'Usernames are turned into codes as they arrive. The names themselves are never stored.'), h('li', {}, 'Posts their authors deleted are skipped when the source says so.'), h('li', {}, 'There are no accounts, analytics or cookies. ', h('a', { href: '../privacy.html' }, 'Read the privacy page'), '.')),
-        h('div.row', {}, h('button.btn.quiet', { type: 'button', onclick: async () => { if (!(await confirmBox('Delete everything?', 'Every project, setting and key stored by Overheard in this browser will be removed. This can\'t be undone.', 'Delete everything'))) return; try { await store.wipe(); localStorage.removeItem('overheard-project'); localStorage.removeItem('overheard-theme'); location.hash = ''; location.reload(); } catch (e) { toast(e.message); } } }, 'Delete everything')))));
+        h('ul.bullets', {}, h('li', {}, 'Everything is kept in this browser', used?.usage ? `, using ${(used.usage / 1e6).toFixed(used.usage > 1e8 ? 0 : 1)} MB` : '', '. Clearing site data deletes it, so for anything you\'d miss, use More, then Save a backup file.'), h('li', {}, 'Usernames are turned into codes as they arrive. The names themselves are never stored.'), h('li', {}, 'Posts their authors deleted are skipped when the source says so.'), h('li', {}, 'There are no accounts, analytics or cookies. ', h('a', { href: '../privacy.html' }, 'Read the privacy page'), '.')),
+        h('div.row', {}, h('button.btn.quiet', { type: 'button', onclick: async () => { if (!(await confirmBox('Delete everything?', 'Every search, setting and key stored by Overheard in this browser will be removed. This can\'t be undone.', 'Delete everything'))) return; try { await store.wipe(); for (const k of ['overheard-project', 'overheard-form']) localStorage.removeItem(k); localStorage.removeItem('overheard-theme'); location.hash = ''; location.reload(); } catch (e) { toast(e.message); } } }, 'Delete everything'))))));
 }

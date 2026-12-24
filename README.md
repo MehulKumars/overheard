@@ -6,23 +6,31 @@ Overheard collects posts and comments from public communities, highlights the co
 
 **[Open Overheard](https://mehulkumars.github.io/overheard/app/)** or **[try it with sample posts](https://mehulkumars.github.io/overheard/app/#/sample)**
 
-![The Signals screen, with seven colour-coded counts above a list of quotes whose key phrases are highlighted](site/img/signals.webp)
+![A post opened to show its replies nested under each other, with key phrases highlighted](site/img/posts.webp)
 
 ## What it does
 
-| Screen | What you get |
+**Search.** Type what you want to know about and pick the platforms: Reddit, YouTube, Hacker News, Stack Exchange, Lemmy, GitHub.
+
+**Get a whole subreddit.** Every post, every reply, and the replies to those, for whatever period you choose, up to 100,000 items at a time. Works for Lemmy communities too.
+
+**Open files.** Saved Reddit threads, your Reddit account export, `.jsonl` and `.zst` archive dumps of any size, spreadsheets, transcripts.
+
+Then read what came back:
+
+| Tab | What you get |
 | --- | --- |
-| Collect | Searches the Reddit archive, Hacker News, Stack Exchange, Lemmy, GitHub issues and YouTube comments. Opens Reddit account exports, saved threads, `.jsonl` and `.zst` archive dumps, CSV files and transcripts. Run a search again and it adds only what's new. |
-| Read | Full-text search with phrases, `OR`, `-exclude`, `prefix*`, and filters like `in:`, `signal:`, `score:>50`, `after:90d` and `link:` |
-| Signals | Seven kinds of statement (complaints, requests, questions, money, switching, workarounds, praise), each with the matching phrase highlighted |
+| Posts | Every post, with its replies nested underneath as deep as they go |
+| Highlights | What people complain about, ask for, pay for, switch between, work around and praise, with the matching phrase marked |
 | Themes | Phrases many different people use, ranked by how many people, not how many posts |
 | Trends | Activity over time, and which phrases are rising or fading |
 | Compare | Up to four names side by side: what people like, what they don't, and who switched from what to what |
-| Places and links | Which communities the talk happened in, which share members, and what sites people recommend |
-| Video | A screenshot each time the picture changes in a recording, placed beside its transcript |
-| Brief | A cited Markdown brief sized to a token budget, with ready-made prompts for AI tools. Also CSV, JSON and JSONL. |
+| Places | Which communities the talk happened in, and what sites people recommend |
+| Brief | A cited summary sized for people or for an AI tool, with ready-made prompts |
 
-The filter at the top of the app applies to every screen, so you can get the themes or the brief for one slice of your data.
+One filter applies to every tab and every download. It understands phrases, `OR`, `-exclude`, `prefix*`, and filters like `in:`, `signal:`, `score:>50` and `after:90d`. Download everything as Markdown with replies nested, CSV, JSON or JSONL.
+
+There's also a [video tool](https://mehulkumars.github.io/overheard/app/#/video) that takes a screenshot each time the picture changes in a recording and places it beside the transcript.
 
 ## Things worth knowing
 
@@ -64,7 +72,7 @@ npm run live                  # asks the real services, so it needs a network
 ## How it's put together
 
 ```
-engine/    Rust. Importers, search index, analysis, briefs. No browser code, 50 tests.
+engine/    Rust. Importers, search index, analysis, briefs. No browser code, 51 tests.
 site/      The front page, and the app in site/app. Plain JavaScript modules, no framework.
 cli/       Python command-line tool.
 tests/     Browser tests with every outside service faked, and command-line tests.

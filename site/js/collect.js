@@ -1,12 +1,14 @@
 // Running collections and importing files. Shared by the Collect view and the start-up code.
-import { app, save, saveBatch } from './state.js';
+import { app, save, saveBatch, loaded } from './state.js';
 import { byId, describe, Plain } from './sources.js';
 import { store } from './store.js';
 import { toast, count } from './dom.js';
 
 const encoder = new TextEncoder();
-export let onrun = () => {};
-export const watchRuns = (fn) => { onrun = fn; };
+const watchers = new Set();
+const onrun = () => { for (const fn of watchers) fn(); };
+/** Call `fn` whenever a collection moves forward. */
+export const watchRuns = (fn) => { watchers.add(fn); };
 
 export const running = () => app.runs.some((r) => r.state === 'running');
 
@@ -44,6 +46,7 @@ export async function collect(id, config, { again, ids } = {}) {
   const run = begin(label, b);
   let kept = Date.now();
   try {
+    await loaded();
     const x = { signal: run.abort.signal, say: (s) => { run.say = s; onrun(); }, key: id === 'youtube' ? await store.setting('youtube-key') : null };
     const steps = ids ? src.lookup(ids, x) : src.run(config, x);
     let step = await steps.next();
@@ -52,7 +55,7 @@ export async function collect(id, config, { again, ids } = {}) {
       const { data, hint, say, done } = step.value;
       const report = await app.engine.call('ingest', { name: 'reply.json', batch: b.id, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch((e) => { if (/no posts|recognises/.test(e.message)) return { added: 0, already: 0, deleted: 0, posts: [] }; throw e; });
       run.added += report.added; run.already += report.already; run.deleted += report.deleted; run.say = say ?? run.say; run.done = done ?? null;
-      onrun(); app.nav();
+      onrun(); app.head();
       if (Date.now() - kept > 20000) { kept = Date.now(); await saveBatch(b.id); }
       step = await steps.next(report);
     }
@@ -66,7 +69,7 @@ export async function collect(id, config, { again, ids } = {}) {
   }
   run.done = null;
   await settle(run, b);
-  onrun(); app.nav();
+  onrun(); app.head();
   return run;
 }
 
@@ -75,7 +78,7 @@ const keptNote = (r) => (r.added ? `Kept ${count(r.added, 'item')} that had alre
 function finished(r, again) {
   const parts = [];
   if (r.added) parts.push(again ? `${count(r.added, 'new item')} since last time` : `Added ${count(r.added, 'item')}`);
-  else parts.push(again ? 'Nothing new since last time' : r.already ? 'Everything found was already in this project' : 'Nothing matched. Try fewer or different words, or a wider date range');
+  else parts.push(again ? 'Nothing new since last time' : r.already ? 'Everything found was already here' : 'Nothing matched. Try fewer or different words, or a wider date range');
   if (r.added && r.already) parts.push(`${count(r.already, 'item')} you already had`);
   if (r.deleted) parts.push(`${count(r.deleted, 'deleted item')} skipped`);
   return `${parts.join(', ')}.`;
@@ -85,10 +88,11 @@ const STREAMED = /\.(zst|jsonl|ndjson)$/i;
 
 export async function importFiles(files, { sieve, title, url } = {}) {
   for (const f of files) {
-    if (/\.json$/i.test(f.name) && f.size < 4e8 && (await f.slice(0, 40).text()).includes('"overheard":')) { await (await import('./projects.js')).openProjectFile(f); continue; }
+    if (/\.json$/i.test(f.name) && f.size < 4e8 && (await f.slice(0, 40).text()).includes('"overheard":')) { await (await import('./projects.js')).openProjectFile(f); return 'opened'; }
     const b = batchFor(f.name || 'Pasted text', 'file', null);
     const run = begin(b.label, b);
     try {
+      await loaded();
       const params = { name: f.name, batch: b.id, title, url };
       let r;
       if (STREAMED.test(f.name) || f.size > 6e7) {
@@ -107,7 +111,7 @@ export async function importFiles(files, { sieve, title, url } = {}) {
     }
     run.done = null;
     await settle(run, b);
-    onrun(); app.nav();
+    onrun(); app.head();
   }
 }
 
@@ -124,6 +128,7 @@ export async function loadSample() {
   if (!res.ok) { toast('The sample didn\'t load. Check your connection.'); return; }
   const b = batchFor('Sample: invented posts about made-up notes apps', 'sample', null);
   const run = begin(b.label, b);
+  await loaded();
   const r = await app.engine.call('ingest', { name: 'sample.jsonl', batch: b.id }, { data: new Uint8Array(await res.arrayBuffer()) });
   Object.assign(run, { added: r.added, already: r.already, state: 'done' });
   run.say = finished(run);

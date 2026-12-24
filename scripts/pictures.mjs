@@ -15,24 +15,26 @@ const browser = await chromium.launch();
 const jobs = [];
 for (const colorScheme of ['light', 'dark']) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: 2, colorScheme });
-  await page.goto(`${site.url}/app/#/collect`);
-  await page.waitForSelector('.kinds');
+  // Everything outside is unreachable while taking pictures, so say the archive is up.
+  await page.route((u) => u.host.startsWith('arctic'), (r) => r.fulfill({ json: { data: [{ created_utc: Date.now() / 1000 }] }, headers: { 'access-control-allow-origin': '*' } }));
   const shot = async (name) => { await page.waitForTimeout(600); const f = path.join(tmp, `${name}-${colorScheme}.png`); await page.screenshot({ path: f }); jobs.push([f, path.join(out, 'img', `${name}${colorScheme === 'dark' ? '-dark' : ''}.webp`)]); };
-  await page.fill('#words', 'notes app OR note taking');
-  await page.check('.kind:has-text("Reddit archive") input');
-  // No live requests while taking pictures.
-  await page.evaluate(() => { document.querySelector('#reddit-subs').value = 'NoteTaking, productivity'; });
-  await page.evaluate(() => { document.querySelector('.note')?.remove(); document.activeElement.blur(); scrollTo(0, 0); });
-  await shot('collect');
+  await page.goto(`${site.url}/app/`);
+  await page.fill('#words', 'mechanical keyboards');
+  await page.locator('.chip', { hasText: 'Reddit' }).click();
+  await page.fill('#subs', 'MechanicalKeyboards, keyboards');
+  await page.evaluate(() => document.activeElement.blur());
+  await shot('search');
   await page.goto('about:blank');
   await page.goto(`${site.url}/app/#/sample`);
+  await page.locator('button:has-text("Show 5 replies")').first().click();
+  await page.waitForSelector('.reply');
+  await page.evaluate(() => { document.activeElement.blur(); scrollTo(0, 0); });
+  await shot('posts');
+  await page.goto(`${site.url}/app/#/highlights`);
   await page.waitForSelector('.pens');
-  await shot('signals');
+  await shot('highlights');
   await page.goto(`${site.url}/app/#/brief`);
   await page.waitForSelector('.md blockquote');
-  await page.fill('#b-title', 'What note-takers want');
-  await page.fill('#b-q', 'Why are people leaving Quillo, and where do they go?');
-  await page.evaluate(() => document.activeElement.blur());
   await shot('brief');
   await page.close();
 }
