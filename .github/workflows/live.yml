@@ -16,4 +16,5 @@ jobs:
       - run: npm install && npx playwright install --with-deps chromium
       - run: npm run live
         env:
+          SITE: https://mehulkumars.github.io/overheard
           YOUTUBE_KEY: ${{ secrets.YOUTUBE_KEY }}
