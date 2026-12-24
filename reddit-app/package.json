@@ -1,0 +1,21 @@
+{
+  "name": "overheard-reddit-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "node start.mjs",
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test --test-concurrency=1 test/*.test.mjs",
+    "try": "node build.mjs && node test/stage.mjs",
+    "publish-app": "node build.mjs && devvit publish"
+  },
+  "dependencies": {
+    "@devvit/web": "0.15.9"
+  },
+  "devDependencies": {
+    "devvit": "0.15.9",
+    "esbuild": "0.28.2"
+  }
+}

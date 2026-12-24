@@ -1,7 +1,7 @@
 // Lets the app open without a connection. Always asks the network first, so updates arrive at once.
-const CACHE = 'overheard-3';
+const CACHE = 'overheard-4';
 const FILES = ['./app/', './css/style.css', './engine.wasm', './icon.svg', './data/sample.jsonl', './fonts/hanken-grotesk-latin-wght-normal.woff2',
-  ...['app', 'charts', 'collect', 'dom', 'engine', 'engine-worker', 'files', 'projects', 'search', 'sources', 'state', 'store'].map((f) => `./js/${f}.js`),
+  ...['app', 'charts', 'collect', 'common', 'dom', 'engine', 'engine-core', 'engine-worker', 'files', 'host', 'projects', 'search', 'sources', 'state', 'store', 'subreddits'].map((f) => `./js/${f}.js`),
   ...['home', 'overview', 'reader', 'report', 'results', 'settings', 'video'].map((f) => `./js/views/${f}.js`)];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });

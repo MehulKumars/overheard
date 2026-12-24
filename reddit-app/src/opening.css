@@ -1,0 +1,12 @@
+@font-face { font-family: Hanken; src: url(../fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: light dark; --paper: #fff; --ink: #17181a; --soft: #5d6068; }
+@media (prefers-color-scheme: dark) { :root { --paper: #17181a; --ink: #f1f1f2; --soft: #a4a7ae; } }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; display: grid; align-items: center; padding: 1.25rem 1.5rem; background: var(--paper); color: var(--ink); font: 1rem/1.5 Hanken, system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; width: 100%; }
+svg { width: 2.5rem; height: 2.5rem; display: block; margin-bottom: 1rem; }
+h1 { font-size: clamp(1.5rem, 6vw, 2rem); line-height: 1.15; font-weight: 680; letter-spacing: -.02em; text-wrap: balance; }
+p { margin: .625rem 0 1.25rem; color: var(--soft); max-width: 44ch; }
+button { min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 10px; background: #ffe83d; color: #17181a; font: inherit; font-weight: 640; cursor: pointer; }
+button:hover { background: #f7dc12; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }

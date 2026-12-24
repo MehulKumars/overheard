@@ -2,91 +2,8 @@
 //   run    an async generator that yields one reply at a time, so everything fetched before an error or a stop is kept
 //   open   fetches the rest of one conversation, when someone opens it
 //   link   the same search on the service's own site, for when the service can't be reached from here
-
-/** An error whose message is meant for the person using the app. */
-export class Plain extends Error { constructor(message, code = '') { super(message); this.code = code; } }
-
-const sleep = (ms, signal) => new Promise((ok, no) => {
-  const t = setTimeout(ok, ms);
-  signal?.addEventListener('abort', () => { clearTimeout(t); no(signal.reason); }, { once: true });
-});
-
-const lastCall = new Map();
-
-/** Fetch JSON politely: spaced out, retried when the server is busy, and explained when it fails. */
-export async function get(url, { name, gap = 250, signal, say = () => {}, explain = {}, tries = 4 }) {
-  const host = new URL(url).host;
-  for (let attempt = 0; ; attempt++) {
-    const wait = (lastCall.get(host) ?? 0) + gap - Date.now();
-    lastCall.set(host, Date.now() + Math.max(0, wait));
-    if (wait > 0) await sleep(wait, signal);
-    let res;
-    try { res = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000), credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch (e) {
-      if (signal?.aborted) throw signal.reason;
-      if (attempt < Math.min(2, tries - 1) && navigator.onLine !== false) { say(`${name} didn't answer. Trying again…`); await sleep(2000 * (attempt + 1), signal); continue; }
-      throw new Plain(navigator.onLine === false ? 'You\'re offline.' : `${name} isn't answering. It may be down, or blocked by your network or an extension.`);
-    }
-    if (res.ok) { try { return await res.json(); } catch { throw new Plain(`${name} sent something unreadable. Try again in a minute.`); } }
-    const body = await res.json().catch(() => ({}));
-    const reason = body?.error?.errors?.[0]?.reason ?? '';
-    const detail = [body?.error_message, body?.error?.message, body?.error, body?.message].find((x) => typeof x === 'string') ?? '';
-    const special = explain[res.status] ?? explain[reason];
-    const limited = res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0');
-    if (limited || [500, 502, 503, 504, 520, 522, 524].includes(res.status)) {
-      const reset = Number(res.headers.get('retry-after')) || (Number(res.headers.get('x-ratelimit-reset')) || 0);
-      const secs = Math.max(reset > 1e9 ? reset - Date.now() / 1000 : reset, 5 * 3 ** attempt);
-      if (attempt < tries - 1 && secs <= 90) { say(`${name} asked us to slow down. Waiting ${Math.ceil(secs)} seconds…`); await sleep(secs * 1000, signal); continue; }
-      throw new Plain(limited ? `${name}'s request limit is used up. Try again ${secs > 3600 ? 'later today' : `in about ${Math.max(1, Math.ceil(secs / 60))} minutes`}.` : `${name} is down right now${detail ? ` and says “${detail}”` : ` (error ${res.status})`}. Try again later.`);
-    }
-    throw new Plain(special ?? (detail ? `${name} said: ${detail}` : `${name} refused the request (error ${res.status}).`));
-  }
-}
-
-const url = (base, params) => { const u = new URL(base); for (const [k, v] of Object.entries(params)) if (v != null && v !== '') u.searchParams.set(k, v); return u.href; };
-const list = (s) => [...new Set(String(s ?? '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean))];
-const epoch = (d) => (d ? Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000) : null);
-const iso = (d) => (d ? `${d}T00:00:00Z` : null);
-const glue = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
-/** "Handshake AI or HAI" is two names for one thing. The engine splits the same way. */
-export function names(s) {
-  const out = [''];
-  let quoted = false;
-  for (const w of String(s ?? '').replace(/[“”]/g, '"').split(/\s+/).filter(Boolean)) {
-    if (!quoted && (/^or$/i.test(w) || w === '|')) { out.push(''); continue; }
-    if ((w.match(/"/g) ?? []).length % 2) quoted = !quoted;
-    out.push(`${out.pop()} ${w.replace(/,+$/, '').replaceAll('"', '')}`.trim());
-    if (!quoted && w.endsWith(',')) out.push('');
-  }
-  return [...new Set(out.filter(Boolean))].slice(0, 4);
-}
-const many = (s) => s.split(/\s+/).length;
-/** Ways to write one name: the phrase itself and, for short names, HandshakeAI as one word. */
-const spellings = (name) => [`"${name}"`, ...(many(name) > 1 && many(name) < 4 ? [glue(name)] : [])];
-const ENOUGH = 15;
-const about = (posts) => posts.filter((p) => p.match > 0);
-/** The conversations worth fetching replies for up front. The rest are fetched when someone opens them. */
-const busiest = (found, n) => about([...found.values()]).filter((p) => p.replies > 0).sort((a, b) => b.match - a.match || b.replies - a.replies).slice(0, n);
-
-/** Run several fetches side by side and pass their results on as they come. `get` still spaces out the requests. */
-async function* together(jobs, atOnce) {
-  const waiting = [...jobs];
-  const live = new Set();
-  const step = (x, report) => { x.next = x.run.next(report).then((s) => ({ x, s })); x.next.catch(() => {}); };
-  for (;;) {
-    while (live.size < atOnce && waiting.length) { const x = { run: waiting.shift()() }; live.add(x); step(x); }
-    if (!live.size) return;
-    const { x, s } = await Promise.race([...live].map((l) => l.next));
-    if (s.done) live.delete(x); else step(x, yield s.value);
-  }
-}
-/** The same small job for many items, with a running count. */
-async function* each(items, atOnce, what, work) {
-  let n = 0;
-  yield* together(items.map((item) => async function* one() { for await (const s of work(item)) yield { ...s, say: `${what}, ${Math.min(n + 1, items.length)} of ${items.length}`, done: ++n / items.length }; }), atOnce);
-}
-
-export const cleanSub = (s) => s.replace(/^https?:\/\/(www\.|old\.)?reddit\.com/i, '').replace(/^\/?r\//i, '').split('/')[0].replace(/[^\w]/g, '');
+import { Plain, sleep, get, url, list, epoch, iso, glue, names, many, spellings, ENOUGH, about, busiest, together, each, cleanSub, VAGUE, obvious } from './common.js';
+export { Plain, names, cleanSub, obvious };
 
 const ARCTIC = 'https://arctic-shift.photon-reddit.com/api';
 const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: x.gap ?? 450, explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
@@ -154,8 +71,6 @@ export function archiveState() {
 }
 
 const seen = new Map();
-/** First words that say nothing about the topic, so names starting with them are no use. */
-const VAGUE = /^(best|good|great|what|when|where|which|does|with|from|that|this|make|making|free|cheap|cheapest|using|need|help|real|about|should|online|budget|like|learn|learning|most|more|other|high|small)$/;
 /**
  * Subreddits for a search, best first. "handshake ai" finds r/joinhandshakeai.
  * The archive can only look names up by how they start, so this tries the ways communities name themselves.
@@ -187,9 +102,6 @@ export async function findSubreddits(text, x = {}) {
   }
   return [...found.values()].sort((a, b) => b.rank - a.rank).map(({ rank, ...s }) => s);
 }
-/** The ones to switch on without being asked. Tiny ones named after something else are easy to add by hand. */
-export const obvious = (found) => found.filter((s) => s.own).slice(0, 3);
-
 const REDDIT = {
   id: 'reddit', name: 'Reddit', about: 'Posts and comments, from the independent Arctic Shift archive.',
   link: (c) => REDDIT.links(c)[0].href,

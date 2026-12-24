@@ -8,6 +8,7 @@ import { running, loadSample, update } from './collect.js';
 import { startSearch, refill, form } from './search.js';
 import { filesDialog, watchDrops } from './files.js';
 import { newPicks } from './subreddits.js';
+import { host } from './host.js';
 
 const TITLES = { home: 'Search', results: '', report: 'Report', video: 'Video', settings: 'Settings' };
 // Older links and bookmarks.
@@ -83,17 +84,18 @@ const downloads = () => {
     const bytes = await ask('export', { q: narrowed(), format, scrub: false });
     download(`${slug(app.project.name)}.${format}`, new Blob([bytes], { type }));
   };
+  if (host.reddit) return [['Report with sources', () => go('report')]];
   return [['Report with sources', () => go('report')], ['Conversations with replies (.md)', get('md', 'text/markdown')], ['Spreadsheet (.csv)', get('csv', 'text/csv')], ['Data (.json)', get('json', 'application/json')]];
 };
 
 const more = () => [
   app.project.batches.some((b) => b.recipe) && !running() ? ['Check for new posts', () => { go('results'); update(); }] : null,
-  app.project.form && !app.project.form.whole ? ['Change platforms or dates', () => { refill(app.project.form); go('home'); }] : null,
+  app.project.form && !app.project.form.whole ? [host.reddit ? 'Change places or dates' : 'Change platforms or dates', () => { refill(app.project.form); go('home'); }] : null,
   // Phones have no room for a separate Export button.
   ...(matchMedia('(max-width: 56rem)').matches && itemCount(app.project) ? downloads().map(([t, run]) => [/^Report/.test(t) ? t : `Export ${t[0].toLowerCase()}${t.slice(1)}`, run]) : []),
-  ['Add files', () => filesDialog(true)],
+  host.reddit ? null : ['Add files', () => filesDialog(true)],
   ['Rename', renameProject],
-  ['Save a backup', exportProject],
+  host.reddit ? null : ['Save a backup', exportProject],
   ['Delete', async () => { if (await deleteProject()) { screen = null; go('home'); } }],
 ].filter(Boolean);
 
@@ -134,7 +136,8 @@ function handedOver() {
 async function start() {
   theme.apply(theme.get());
   app.engine.onrestart = loadEngine;
-  watchDrops(() => app.view === 'results');
+  host.start();
+  if (!host.reddit) watchDrops(() => app.view === 'results');
   let all = [];
   try { all = await store.projects(); } catch { toast('This browser won\'t let Overheard save anything (private window?). It works, but your searches disappear when you close the tab.'); }
   let want = null;
@@ -152,6 +155,7 @@ async function start() {
     if ((app.view === 'results' || app.view === 'report') && !itemCount(app.project)) history.replaceState(null, '', '#/');
     await app.render();
   }
+  if (host.reddit) return;
   navigator.locks?.request('overheard', { ifAvailable: true }, (lock) => { if (lock) return new Promise(() => {}); toast('Overheard is open in another tab. Use one at a time, or changes can overwrite each other.'); return null; });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('../sw.js').catch(() => {});
 }

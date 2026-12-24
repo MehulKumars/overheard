@@ -1,0 +1,27 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "<% name %>",
+  "post": {
+    "dir": "dist/client",
+    "entrypoints": {
+      "default": { "entry": "index.html", "height": "regular", "inline": true },
+      "app": { "entry": "app.html" }
+    }
+  },
+  "server": { "dir": "dist/server", "entry": "server.js" },
+  "permissions": {
+    "reddit": { "enable": true },
+    "http": { "enable": false },
+    "redis": true,
+    "media": false
+  },
+  "triggers": { "onAppInstall": "/internal/installed" },
+  "menu": {
+    "items": [
+      { "label": "Add an Overheard post", "description": "Adds a post that opens Overheard.", "location": "subreddit", "forUserType": "moderator", "endpoint": "/internal/new-post" }
+    ]
+  },
+  "marketingAssets": { "icon": "assets/icon.png" },
+  "additionalSourceRoots": ["../site/js", "../site/css", "../engine/src"],
+  "scripts": { "build": "node build.mjs" }
+}

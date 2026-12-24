@@ -4,6 +4,8 @@ See what people really say about something.
 
 One search across Reddit, YouTube, Bluesky, Hacker News, App Store reviews, Lemmy, Stack Exchange and GitHub. Read the conversations beside the list, see the gist, and export a report that links every quote to its source. It's a static web page: the engine is Rust compiled to WebAssembly and runs in a worker in your browser. There's no server, no account and no tracking.
 
+**For live Reddit, there's a second version that runs inside Reddit itself**, on Reddit's own platform for apps: the newest posts from all of Reddit or the subreddits you pick, and every reply under them. No API key. [How to start it](reddit-app/README.md#running-your-own-copy).
+
 **[Open Overheard](https://mehulkumars.github.io/overheard/app/)** or **[look at an example](https://mehulkumars.github.io/overheard/app/#/sample)**
 
 ![A list of posts on the left, and on the right one conversation with its replies nested below](site/img/app.webp)
@@ -28,7 +30,7 @@ There's also a [video tool](https://mehulkumars.github.io/overheard/app/#/video)
 
 ## Things worth knowing
 
-- **You can't log in with Reddit.** Reddit stopped accepting requests for API access on 31 October 2026, and its User Agreement forbids scraping whether or not you're signed in. Overheard uses the independent Arctic Shift archive and files you already have. [More on the rules](docs/sources-and-rules.md).
+- **The website can't read Reddit live.** Reddit stopped accepting requests for API access on 31 October 2026, and its User Agreement forbids scraping whether or not you're signed in. The website uses the independent Arctic Shift archive and files you already have. For live Reddit, use [Overheard inside Reddit](reddit-app/README.md).
 - **The Reddit archive may not answer.** It's run by volunteers, stopped receiving new posts on 17 December 2026, and was returning errors for every request when we last checked on 24 December. When it's down you can still attach subreddits: they wait with your search and are fetched when you open it after the archive is back. Reddit exports, saved threads and archive files work either way.
 - **Complaints, praise and so on are matched phrases, not understanding.** The patterns are English and live in [`signals.txt`](engine/src/words/signals.txt). They miss sarcasm and unusual wording, which is why the app always shows what it matched.
 - **Privacy is built in.** Usernames are hashed on arrival, posts marked as deleted are skipped, contact details are removed from reports, and the page's security policy blocks connections to anything but the listed sources.

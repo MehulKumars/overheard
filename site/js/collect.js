@@ -2,6 +2,7 @@
 import { app, save, saveBatch, loaded } from './state.js';
 import { byId, byPrefix, describe, archiveState, Plain } from './sources.js';
 import { store } from './store.js';
+import { host } from './host.js';
 import { toast, count } from './dom.js';
 
 const encoder = new TextEncoder();
@@ -47,13 +48,13 @@ export async function collect(id, config, { again, ids } = {}) {
   let kept = Date.now();
   try {
     await loaded();
-    const x = { signal: run.abort.signal, say: (s) => { run.say = s; onrun(); }, found: (all) => { run.project.found = all.slice(0, 30); }, used: (subs) => { b.subs = subs; }, key: id === 'youtube' ? await store.setting('youtube-key') : null };
+    const x = { signal: run.abort.signal, say: (s) => { run.say = s; onrun(); }, found: (all) => { run.project.found = all.slice(0, 30); }, used: (subs) => { b.subs = subs; }, note: (t) => { run.note = [run.note, t].filter(Boolean).join(' '); }, salt: run.project.salt, key: id === 'youtube' ? await store.setting('youtube-key') : null };
     const steps = ids ? src.lookup(ids, x) : src.run(config, x);
     let step = await steps.next();
     while (!step.done) {
       if (app.project !== run.project) return run;
       const { data, hint, say, done } = step.value;
-      const report = await app.engine.call('ingest', { name: 'reply.json', batch: b.id, about: run.project.about, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch((e) => { if (/no posts|recognises/.test(e.message)) return { added: 0, already: 0, deleted: 0, posts: [] }; throw e; });
+      const report = Array.isArray(data) && !data.length ? { added: 0, already: 0, deleted: 0, posts: [] } : await app.engine.call('ingest', { name: 'reply.json', batch: b.id, about: run.project.about, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch((e) => { if (/no posts|recognises/.test(e.message)) return { added: 0, already: 0, deleted: 0, posts: [] }; throw e; });
       run.added += report.added; run.already += report.already; run.deleted += report.deleted; run.say = say ?? run.say; run.done = done ?? null;
       onrun();
       if (Date.now() - kept > 20000) { kept = Date.now(); await saveBatch(b.id); }
@@ -132,7 +133,7 @@ export async function complete(thread) {
   let added = 0;
   let changed = 0;
   try {
-    for await (const { data, hint } of src.open(thread, { signal: AbortSignal.timeout(40000), key: src.id === 'youtube' ? await store.setting('youtube-key') : null })) {
+    for await (const { data, hint } of src.open(thread, { signal: AbortSignal.timeout(host.reddit ? 120000 : 40000), salt: p.salt, key: src.id === 'youtube' ? await store.setting('youtube-key') : null })) {
       if (app.project !== p) return false;
       const r = await app.engine.call('ingest', { name: 'reply.json', batch: b.id, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch(() => ({ added: 0, already: 0 }));
       added += r.added;
@@ -159,7 +160,7 @@ export function addSubreddit(name, base) {
   const p = app.project;
   const b = p.batches.find((x) => x.source === 'reddit' && x.waiting && !x.recipe.whole);
   if (p.form) p.form.subs = [...new Set([...(p.form.subs || []), name])];
-  if (!b) return collect('reddit', { ...base, subs: name });
+  if (!b) return collect('reddit', { ...base, subs: name, all: false, auto: false });
   b.recipe.subs = [...new Set([...String(b.recipe.subs || '').split(','), name].filter(Boolean))].join(',');
   app.runs = app.runs.filter((r) => r.batch !== b);
   return collect('reddit', b.recipe, { again: b });

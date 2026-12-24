@@ -133,7 +133,7 @@ test('a name finds that name, newest first, not posts that share its words', asy
 test('when Reddit is out of reach, it says so and links to the same search there', async () => {
   const { page, done } = await open({ errors: ['Failed to load resource'], route: handshake });
   await start(page);
-  await page.waitForSelector('text=The archive this reads Reddit from is down right now.');
+  await page.waitForSelector('text=A website can only read Reddit through an outside archive, which is down right now.');
   await search(page, 'handshake ai');
   assert.match(await notes(page), /Reddit posts are missing, because the archive this reads them from is down\. Open this search once it's back and they'll be added\. Search on Reddit or add a thread you've saved/);
   assert.equal(await page.locator('.trouble a').getAttribute('href'), 'https://www.reddit.com/search/?q=%22handshake+ai%22&sort=new');

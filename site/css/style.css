@@ -26,6 +26,9 @@
 }
 
 * { box-sizing: border-box; }
+/* Without a doctype, which is how Reddit's upload tool leaves the page, browsers add a gap under every form and shrink tables' text. */
+form { margin: 0; }
+table { font: inherit; color: inherit; }
 html { -webkit-text-size-adjust: 100%; }
 /* A big monitor is usually further away. */
 @media (min-width: 137.5rem) { html { font-size: 112.5%; } }

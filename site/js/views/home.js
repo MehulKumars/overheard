@@ -8,6 +8,7 @@ import { form, WHEN, startSearch, startWhole, placeIn, remember } from '../searc
 import { subredditPicker, picked } from '../subreddits.js';
 import { filesDialog } from '../files.js';
 import { store } from '../store.js';
+import { host } from '../host.js';
 
 let whole = false;
 let opened = false;
@@ -26,23 +27,23 @@ export default async function view(el) {
   };
 
   function searchForm() {
+    const problem = h('p.problem', { id: 'problem', role: 'alert' });
     const words = h('input', { id: 'words', type: 'search', value: form.words, placeholder: 'A product, company or topic', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'aria-describedby': 'problem', oninput: (e) => { form.words = e.target.value; look(); } });
-    const subs = subredditPicker(form.picks);
+    const subs = subredditPicker(form.picks, { everywhere: host.reddit, label: host.reddit ? 'Look in' : 'Subreddits', onchange: () => { problem.textContent = ''; } });
     // "r/notes" is already the name of a place, so there's nothing to look up.
     const look = () => subs.look(form.on.has('reddit') && !/^r\//i.test(form.words.trim()) && !placeIn(form.words) ? form.words : '');
-    const problem = h('p.problem', { id: 'problem', role: 'alert' });
     const aside = h('p.aside', { 'aria-live': 'polite' });
     const more = h('div.more', { hidden: !opened });
     const note = async () => {
       fill(aside);
-      if (form.on.has('reddit') && !(await archiveState()).up && form.on.has('reddit')) fill(aside, 'The archive this reads Reddit from is down right now. You can still search and add subreddits. Open the search again once it\'s back and their posts are added.');
+      if (form.on.has('reddit') && !(await archiveState()).up && form.on.has('reddit')) fill(aside, 'A website can only read Reddit through an outside archive, which is down right now. For live Reddit, ', redditApp(), '.');
     };
     const options = () => fill(more,
       field('videos', 'Only these YouTube videos', h('input', { id: 'videos', type: 'text', value: form.videos, placeholder: 'Paste links', autocomplete: 'off', oninput: set('videos') })),
       field('repo', 'Only this GitHub repository', h('input', { id: 'repo', type: 'text', value: form.repo, placeholder: 'owner/name', autocomplete: 'off', oninput: set('repo') })),
       field('site', 'Stack Exchange site', h('input', { id: 'site', type: 'text', value: form.site, list: 'sites', autocomplete: 'off', oninput: set('site') }), h('datalist', { id: 'sites' }, SE_SITES.map((x) => h('option', { value: x })))),
       field('server', 'Lemmy server', h('select', { id: 'server', onchange: set('server') }, LEMMY_SITES.map((x) => h('option', { value: x, selected: x === form.server }, x)))));
-    const chips = h('div.platforms', { role: 'group', 'aria-label': 'Where to look' }, LIVE.map((s) => h('label', { title: s.about }, h('input', { type: 'checkbox', checked: form.on.has(s.id), onchange: async (e) => {
+    const chips = LIVE.length < 2 ? null : h('div.platforms', { role: 'group', 'aria-label': 'Where to look' }, LIVE.map((s) => h('label', { title: s.about }, h('input', { type: 'checkbox', checked: form.on.has(s.id), onchange: async (e) => {
       const { checked } = e.target;
       if (checked && s.id === 'youtube' && !key) { key = await keyDialog(); if (!key) { e.target.checked = false; return; } }
       if (checked) form.on.add(s.id); else form.on.delete(s.id);
@@ -50,19 +51,20 @@ export default async function view(el) {
     } }), h('span', {}, s.name))));
     options(); note();
     look();
-    const toggle = h('button.link', { type: 'button', 'aria-expanded': String(opened), onclick: () => { opened = !opened; more.hidden = !opened; toggle.setAttribute('aria-expanded', String(opened)); } }, 'More options');
+    const toggle = LIVE.length < 2 ? null : h('button.link', { type: 'button', 'aria-expanded': String(opened), onclick: () => { opened = !opened; more.hidden = !opened; toggle.setAttribute('aria-expanded', String(opened)); } }, 'More options');
     return h('form.ask', { onsubmit: (e) => {
       e.preventDefault();
       const text = form.words.trim();
       const videos = form.on.has('youtube') && form.videos.trim();
       if (!text && !videos) { problem.textContent = 'Type what you want to know about.'; words.focus(); return; }
       if (!form.on.size && !placeIn(text)) { problem.textContent = 'Choose at least one platform.'; return; }
+      if (host.reddit && !form.picks.all && !picked(form.picks).length && !placeIn(text)) { problem.textContent = 'Choose at least one place to look.'; return; }
       startSearch(text);
     } },
       h('h1', {}, h('label', { for: 'words' }, 'See what people say about…')),
       h('div.searchbox', {}, icon('search'), words, h('button', { type: 'submit' }, 'Search')),
       problem, chips, subs.el, h('div.settings', {}, when('when', 'How far back'), toggle), more, aside,
-      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = true; draw(); box.querySelector('#whole').focus(); } }, 'Get whole subreddits'), h('button.link', { type: 'button', onclick: () => filesDialog() }, 'Open files')));
+      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = true; draw(); box.querySelector('#whole').focus(); } }, 'Get whole subreddits'), host.reddit ? null : h('button.link', { type: 'button', onclick: () => filesDialog() }, 'Open files')));
   }
 
   function wholeForm() {
@@ -71,7 +73,7 @@ export default async function view(el) {
     const topic = () => (placeIn(form.whole) || /^r\//i.test(form.whole.trim()) ? '' : form.whole);
     const input = h('input', { id: 'whole', type: 'search', value: form.whole, placeholder: 'A topic, or a name like r/MechanicalKeyboards', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': 'problem', oninput: (e) => { form.whole = e.target.value; subs.look(topic()); } });
     const aside = h('p.aside', { 'aria-live': 'polite' });
-    archiveState().then((s) => { if (!s.up) fill(aside, 'The archive this reads Reddit from is down right now. You can still ask for a subreddit: it\'s saved, and its posts arrive when the archive is back. Lemmy communities work now, for example technology@lemmy.world.'); });
+    archiveState().then((s) => { if (!s.up) fill(aside, 'A website can only read Reddit through an outside archive, which is down right now. For live subreddits, ', redditApp(), '. Lemmy communities work here, for example technology@lemmy.world.'); });
     subs.look(topic());
     return h('form.ask', { onsubmit: (e) => {
       e.preventDefault();
@@ -84,14 +86,16 @@ export default async function view(el) {
     } },
       h('h1', {}, h('label', { for: 'whole' }, 'Get whole subreddits')),
       h('div.searchbox', {}, icon('search'), input, h('button', { type: 'submit' }, 'Get posts')),
-      problem, subs.el, h('div.settings', {}, when('wholeWhen', 'How far back')), h('p.aside', {}, 'Every post, every reply, and the replies to those. Up to 100,000 at a time.'), aside,
-      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = false; draw(); box.querySelector('#words').focus(); } }, 'Search everywhere instead')));
+      problem, subs.el, h('div.settings', {}, when('wholeWhen', 'How far back')), h('p.aside', {}, host.reddit ? 'Every reply to every post, and the replies to those. Reddit lists a subreddit\'s newest 1,000 posts.' : 'Every post, every reply, and the replies to those. Up to 100,000 at a time.'), aside,
+      h('div.others', {}, h('button.link', { type: 'button', onclick: () => { whole = false; draw(); box.querySelector('#words').focus(); } }, host.reddit ? 'Search all of Reddit instead' : 'Search everywhere instead')));
   }
 
   draw();
   fill(el, box);
 }
 
+/** Websites aren't let into Reddit any more. Apps that run inside it are. */
+const redditApp = () => h('a', { href: 'https://github.com/MehulKumars/overheard/tree/main/reddit-app#running-your-own-copy', target: '_blank', rel: 'noopener' }, 'use Overheard inside Reddit');
 const set = (k) => (e) => { form[k] = e.target.value; };
 const field = (id, label, ...input) => h('div.field', {}, h('label', { for: id }, label), input);
 
@@ -120,6 +124,7 @@ export function keyDialog() {
 function recents(list) {
   const box = h('section.recent', {});
   const draw = (all) => {
+    if (!list.length && host.reddit) { fill(box); return; }
     if (!list.length) { fill(box, h('p.aside', {}, 'New here? ', h('button.link', { type: 'button', onclick: async () => { if (!(await free())) return; openProject(newProject('Example: notes apps')); resetList(); await loadSample(); await save(); go('results'); } }, 'Look at an example'), '.')); return; }
     fill(box, h('h2', {}, 'Recent'), h('ul', {}, (all ? list : list.slice(0, 5)).map(({ p, at }) => h('li', {},
       h('button.open', { type: 'button', onclick: () => switchTo(p) }, h('span', {}, p.name), h('time', {}, ago(at))),

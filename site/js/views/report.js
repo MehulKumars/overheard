@@ -1,8 +1,10 @@
 // A written summary with a numbered source for every quote.
 import { h, fill, num, count, download, copy, slug, toast, icon } from '../dom.js';
 import { app, ask, narrowed, save } from '../state.js';
+import { host } from '../host.js';
 
-const LENGTHS = [[4000, 'Short (3,000 words)'], [12000, 'Medium (9,000 words)'], [30000, 'Long (22,000 words)'], [80000, 'Very long (60,000 words)'], [180000, 'As long as an AI can take (130,000 words)']];
+// Reddit's rules don't let an app hand out its posts in bulk, so inside Reddit a report is a summary with quotes and links.
+const LENGTHS = [[4000, 'Short (3,000 words)'], [12000, 'Medium (9,000 words)'], [30000, 'Long (22,000 words)'], [80000, 'Very long (60,000 words)'], [180000, 'As long as an AI can take (130,000 words)']].slice(0, host.reddit ? 2 : 5);
 const SECTIONS = { signals: 'Quotes by kind', themes: 'What comes up most', compare: 'Side by side', links: 'Sites and tools', threads: 'Whole conversations' };
 const PROMPTS = {
   none: ['Copy just the report', ''],
@@ -36,6 +38,9 @@ export default async function view(el, fresh) {
   const change = (now) => { save(); clearTimeout(timer); timer = setTimeout(make, now ? 0 : 400); };
   const full = () => (o.prompt !== 'none' ? `${PROMPTS[o.prompt][1]}\n\n---\n\n${made.markdown}` : made.markdown);
 
+  // Quotes kept earlier come back as references. Their words are read afresh.
+  for (const x of p.pins) if (!x.text && !x.heading) { const c = (await ask('thread', { id: x.id })).items.find((i) => i.focus); if (c) x.text = c.text.map((s) => s.t).join('').slice(0, 600) || c.title.map((s) => s.t).join(''); }
+
   const kept = h('div');
   const drawKept = () => fill(kept, p.pins.length ? h('details', { open: true }, h('summary', {}, `Quotes you kept (${p.pins.length})`), h('ul.kept', {}, p.pins.map((x, i) => h('li', {},
     h('p', {}, (x.text || x.heading || x.id).slice(0, 160)),
@@ -49,8 +54,8 @@ export default async function view(el, fresh) {
     h('div.apart', {},
       h('div.cluster', {},
         h('select', { id: 'b-len', 'aria-label': 'Length', onchange: (e) => { o.budget = Number(e.target.value); change(true); } }, LENGTHS.map(([v, t]) => h('option', { value: v, selected: v === o.budget }, t))),
-        h('select', { id: 'b-prompt', 'aria-label': 'Copy it with', onchange: (e) => { o.prompt = e.target.value; save(); } }, Object.entries(PROMPTS).map(([k, [t]]) => h('option', { value: k, selected: k === o.prompt }, t)))),
-      h('div.cluster', {}, h('button.btn', { type: 'button', onclick: async () => { if (made) toast((await copy(full())) ? 'Copied.' : 'The browser blocked copying. Use Download instead.'); } }, 'Copy'), h('button.btn.plain', { type: 'button', onclick: () => made && download(`${slug(o.title || p.name)}-report.md`, full(), 'text/markdown') }, 'Download'), h('button.btn.plain', { type: 'button', onclick: () => print() }, 'Print'))),
+        host.reddit ? null : h('select', { id: 'b-prompt', 'aria-label': 'Copy it with', onchange: (e) => { o.prompt = e.target.value; save(); } }, Object.entries(PROMPTS).map(([k, [t]]) => h('option', { value: k, selected: k === o.prompt }, t)))),
+      h('div.cluster', {}, h('button.btn', { type: 'button', onclick: async () => { if (made) toast((await copy(full())) ? 'Copied.' : host.reddit ? 'The browser blocked copying. Select the text and copy it instead.' : 'The browser blocked copying. Use Download instead.'); } }, 'Copy'), host.reddit ? null : h('button.btn.plain', { type: 'button', onclick: () => made && download(`${slug(o.title || p.name)}-report.md`, full(), 'text/markdown') }, 'Download'), host.reddit ? null : h('button.btn.plain', { type: 'button', onclick: () => print() }, 'Print'))),
     h('details', { open: optionsOpen, ontoggle: (e) => { optionsOpen = e.target.open; } }, h('summary', {}, 'Change what\'s in it'), h('div.more', {},
       h('div.field', {}, h('label', { for: 'b-title' }, 'Title'), h('input', { id: 'b-title', type: 'text', value: o.title ?? '', placeholder: p.name, oninput: (e) => { o.title = e.target.value; change(); } })),
       h('div.field', {}, h('label', { for: 'b-q' }, 'The question you\'re answering'), h('input', { id: 'b-q', type: 'text', value: o.question ?? '', placeholder: 'Optional', oninput: (e) => { o.question = e.target.value; change(); } })),

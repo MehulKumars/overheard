@@ -1,7 +1,7 @@
 // What a whole search adds up to. Everything here narrows the list of posts when clicked.
 import { h, fill, marked, day, num, count, icon, SOURCES, PENS, promptBox } from '../dom.js';
 import { app, ask, list, narrowed, save } from '../state.js';
-import { byId, cleanSub } from '../sources.js';
+import { LIVE, byId, cleanSub } from '../sources.js';
 import { lines } from '../charts.js';
 import { addSubreddit } from '../collect.js';
 import { members } from '../subreddits.js';
@@ -37,7 +37,7 @@ export async function overview(el, fresh, narrow) {
     }))) : null,
     signals.scope > 7 && labels.length > 2 ? h('section', {}, h('h2', {}, 'When'), lines({ labels, unit: trend.unit, series: [{ name: 'Posts and replies', values: trend.series[0].values }] })) : null,
     themes.themes.length > 2 ? h('section', {}, h('h2', {}, 'What keeps coming up'), h('ul.words', {}, themes.themes.map((t) => h('li', {}, h('button', { type: 'button', onclick: () => narrow({ words: `"${t.label}"` }), title: `${count(t.voices, 'person', 'people')} used this` }, t.label, h('span', {}, num(t.voices))))))) : null,
-    sources.length ? h('section', {}, h('h2', {}, 'Where'), h('ul.where', {}, sources.map(([id, { n, run }]) => {
+    sources.length && LIVE.length > 1 ? h('section', {}, h('h2', {}, 'Where'), h('ul.where', {}, sources.map(([id, { n, run }]) => {
       const src = byId[id];
       const link = src?.link && p.about ? src.link({ words: p.about, subs: p.form?.subs, site: p.form?.site }) : null;
       return h('li', {}, n ? h('button.link', { type: 'button', onclick: () => narrow({ src: id }) }, SOURCES[id] ?? id) : h('span', {}, SOURCES[id] ?? id),

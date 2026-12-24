@@ -1,7 +1,8 @@
 // The results: posts on the left, and on the right either the open conversation or an overview.
 import { h, fill, marked, ago, num, count, icon, SOURCES, PENS } from '../dom.js';
 import { app, ask, go, list, narrowed, loaded, save, itemCount } from '../state.js';
-import { byId } from '../sources.js';
+import { LIVE, byId } from '../sources.js';
+import { host } from '../host.js';
 import { collect, running, watchRuns, retryWaiting } from '../collect.js';
 import { filesDialog } from '../files.js';
 import { reader } from './reader.js';
@@ -59,7 +60,7 @@ export default async function view(stage) {
     listed = r.total;
     const total = r.sources.reduce((n, [, x]) => n + x, 0);
     fill(bar,
-      h('select', { 'aria-label': 'Platform', class: list.src ? 'on' : '', onchange: (e) => narrow({ src: e.target.value }) }, h('option', { value: '', selected: !list.src }, `All platforms (${num(total)})`), r.sources.map(([s, n]) => h('option', { value: s, selected: s === list.src }, `${SOURCES[s] ?? s} (${num(n)})`))),
+      LIVE.length < 2 && r.sources.length < 2 ? null : h('select', { 'aria-label': 'Platform', class: list.src ? 'on' : '', onchange: (e) => narrow({ src: e.target.value }) }, h('option', { value: '', selected: !list.src }, `All platforms (${num(total)})`), r.sources.map(([s, n]) => h('option', { value: s, selected: s === list.src }, `${SOURCES[s] ?? s} (${num(n)})`))),
       select('Order', SORTS, 'sort'), select('Date', DAYS, 'days'));
     fill(chips, list.by ? h('button.chip', { type: 'button', onclick: () => narrow({ by: 0 }) }, 'One account', icon('close')) : null, list.cat ? h('button.chip', { type: 'button', onclick: () => narrow({ cat: '' }) }, PENS[list.cat].name, icon('close')) : null, list.words && document.activeElement !== filter ? h('button.chip', { type: 'button', onclick: () => { filter.value = ''; narrow({ words: '' }); } }, list.words.replace(/^in:/, '').replaceAll('"', ''), icon('close')) : null);
     fill(rows, r.items.map(row));
@@ -90,7 +91,7 @@ export default async function view(stage) {
   function nothing(all) {
     if (running()) return h('p.hint', {}, 'Posts appear here as soon as they arrive.');
     if (all) return h('div.hollow', {}, h('p', {}, 'No posts fit those choices.'), h('button.btn.plain', { type: 'button', onclick: () => { filter.value = ''; narrow({ src: '', days: '', words: '', cat: '', by: 0 }); } }, 'Show everything'));
-    if (p.batches.some((b) => b.waiting) && !itemCount(p)) return h('div.hollow', {}, h('h2', {}, 'Waiting for Reddit'), h('p', {}, 'This search is saved. Its posts appear here once the archive is back.'));
+    if (!host.reddit && p.batches.some((b) => b.waiting) && !itemCount(p)) return h('div.hollow', {}, h('h2', {}, 'Waiting for Reddit'), h('p', {}, 'This search is saved. Its posts appear here once the archive is back.'));
     return h('div.hollow', {}, h('h2', {}, p.about ? `Nobody mentions ${p.name}` : 'Nothing here'), h('p', {}, p.about ? 'Check the spelling, try a shorter name, or look further back.' : 'This search is empty.'), h('button.btn.plain', { type: 'button', onclick: () => go('home') }, 'Change the search'));
   }
 
@@ -161,10 +162,10 @@ export default async function view(stage) {
     if (next) { e.preventDefault(); next.focus(); }
   });
 
+  retryWaiting();
   drawNotes();
   await draw();
   fill(stage, root);
-  retryWaiting();
   showDetail().catch((e) => { console.error(e); fill(detail, h('div.hollow', {}, h('p', {}, e.message))); });
   return api;
 }
