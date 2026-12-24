@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
+    inputs:
+      words:
+        description: Try one search instead (separate several with |)
+      on:
+        description: Platforms, separated by commas
 permissions:
   contents: read
 jobs:
@@ -14,7 +19,14 @@ jobs:
         with:
           node-version: 22
       - run: npm install && npx playwright install --with-deps chromium
-      - run: npm run live
+      - if: inputs.words != ''
+        run: node scripts/ask.mjs
+        env:
+          SITE: https://mehulkumars.github.io/overheard
+          WORDS: ${{ inputs.words }}
+          ON: ${{ inputs.on }}
+      - if: inputs.words == '' || inputs.words == null
+        run: npm run live
         env:
           SITE: https://mehulkumars.github.io/overheard
           YOUTUBE_KEY: ${{ secrets.YOUTUBE_KEY }}
