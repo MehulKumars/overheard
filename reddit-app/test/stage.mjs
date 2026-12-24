@@ -20,6 +20,8 @@ const bridge = (mode, url) => ({ signedRequestContext: `${b64({ alg: 'none' })}.
 const TIGHT = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; form-action 'none'";
 
 let loads = 0;
+const up = new Set();
+export const closeAll = () => { for (const close of up) close(); };
 export async function stage({ delay = 0, port = 0, tight = false } = {}) {
   const w = world();
   const reddit = plugins(w, { delay });
@@ -66,7 +68,9 @@ export async function stage({ delay = 0, port = 0, tight = false } = {}) {
   });
   await new Promise((ok) => { outer.listen(port, '127.0.0.1', ok); });
   url = `http://localhost:${outer.address().port}`;
-  return { url, w, calls: reddit.calls, api: (route, question, headers = {}) => fetch(`${url}/api/${route}`, { method: 'POST', headers: { authorization: 'Bearer x', 'content-type': 'application/json', ...headers }, body: JSON.stringify(question) }), close: () => { for (const x of [outer, running]) { x.close(); x.closeAllConnections(); } } };
+  const close = () => { up.delete(close); for (const x of [outer, running]) { x.close(); x.closeAllConnections(); } };
+  up.add(close);
+  return { url, w, calls: reddit.calls, api: (route, question, headers = {}) => fetch(`${url}/api/${route}`, { method: 'POST', headers: { authorization: 'Bearer x', 'content-type': 'application/json', ...headers }, body: JSON.stringify(question) }), close };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(`The post is at ${(await stage({ delay: 300, port: 8090 })).url}, and the app at ${'http://localhost:8090'}/full`);

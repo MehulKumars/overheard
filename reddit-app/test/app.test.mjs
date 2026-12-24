@@ -6,12 +6,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stage } from './stage.mjs';
+import { closeAll, stage } from './stage.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let browser;
 before(async () => { browser = await chromium.launch(); });
-after(async () => { await browser?.close(); });
+// A test that fails partway leaves its stage up.
+after(async () => { await browser?.close(); closeAll(); });
 
 async function open(options = {}, { expect = [], setup } = {}) {
   const s = await stage(options);
@@ -224,6 +225,7 @@ test('nothing anyone wrote is stored, and a past search is read again', async ()
   await f.locator('#filter').fill('megathread');
   await f.locator('.hollow').waitFor();
   await f.locator('summary[aria-label="Export"]').click();
+  await f.locator('.menu-list button').first().waitFor();
   assert.deepEqual(await f.locator('.menu-list button').allInnerTexts(), ['Report with sources']);
   await f.locator('.menu-list button').first().click();
   await f.locator('.kept').waitFor();
