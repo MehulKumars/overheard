@@ -10,6 +10,9 @@ const browser = await chromium.launch();
 const page = await browser.newPage();
 const blocked = [];
 page.on('console', (m) => { if (/CORS|Content Security/.test(m.text())) blocked.push(m.text().slice(0, 200)); });
+// When a service refuses, its own words are the quickest way to see whose fault it is.
+page.on('response', async (r) => { if (!r.url().startsWith(site.url) && r.status() >= 400) console.log(`  ${r.status()} ${r.url().replace(/key=[^&]+/, 'key=…')}\n      ${(await r.text().catch(() => '')).slice(0, 300)}`); });
+page.on('requestfailed', (r) => { if (!r.url().startsWith(site.url)) console.log(`  failed: ${r.failure()?.errorText} ${r.url().replace(/key=[^&]+/, 'key=…')}`); });
 const rows = [];
 const jobs = [
   ['Reddit archive', 'sync', async () => { await page.fill('#reddit-subs', 'ObsidianMD'); await page.fill('#reddit-after', '2026-01-01'); await page.selectOption('#reddit-max', '100'); await page.selectOption('#reddit-threads', '10'); }],
@@ -33,6 +36,15 @@ for (const [name, words, prepare] of jobs) {
   const said = (await page.locator('.run p.small').first().innerText()).trim();
   rows.push([name, /^Added [\d,]+ item/.test(said), said]);
   console.log(name.padEnd(18), said);
+}
+if (!rows[0][1]) {
+  // Is it us or them? Ask the archive for the examples in its own documentation, without the app involved.
+  console.log('\nThe Reddit archive failed, so trying the examples from its documentation:');
+  for (const path of ['posts/ids?ids=ei30r4,eitwb3', 'posts/search?sort=asc&after=2019-12-30&subreddit=worldnews&title=wuhan&limit=10', 'subreddits/search?subreddit_prefix=ask']) {
+    const t = Date.now();
+    const said = await fetch(`https://arctic-shift.photon-reddit.com/api/${path}`, { signal: AbortSignal.timeout(60000) }).then(async (r) => `${r.status} ${(await r.text()).slice(0, 160)}`, (e) => `no reply (${e.cause?.code ?? e.name})`);
+    console.log(`  ${path}\n      ${said} [${((Date.now() - t) / 1000).toFixed(1)}s]`);
+  }
 }
 await page.goto('about:blank');
 await page.goto(`${site.url}/app/#/settings`);
