@@ -1,0 +1,4 @@
+requests>=2.31
+# Only for the youtube command:
+youtube-transcript-api>=1.0
+yt-dlp>=2025.1

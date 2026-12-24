@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy | Overheard</title>
+<meta name="description" content="What Overheard stores, what it sends, and to whom.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ffe83d">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/landing.css">
+</head>
+<body class="front">
+<header class="bar-top"><div class="wrap">
+  <a class="brand" href="./"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z"/></svg><span>Overheard</span></a>
+  <nav aria-label="Page"><a href="app/">Open Overheard</a></nav>
+</div></header>
+<main class="wrap"><div class="prose">
+  <h1>Privacy</h1>
+  <p class="soft">Last updated 24 December 2026</p>
+  <p>Overheard is a set of files your browser downloads and runs. It has no server of its own, no accounts, no analytics, no advertising and no cookies. The people who make it can't see what you collect.</p>
+  <h2>What's stored, and where</h2>
+  <p>Your projects, settings and YouTube API key are kept in this browser's storage on this device. Clearing the site's data removes them, and so does “Delete everything” in Settings.</p>
+  <p>Usernames are replaced with codes as posts arrive. The codes let Overheard count how many different people said something. They can't be turned back into names from inside the app, and they're left out of CSV, JSON and brief exports. Links to the original posts are kept, and those pages do show who wrote them.</p>
+  <h2>What's sent, and to whom</h2>
+  <p>When you start a collection, your browser sends your search words directly to the sources you ticked: Arctic Shift, Hacker News search (run by Algolia), Stack Exchange, GitHub, the Lemmy server you chose, or YouTube. As with any website you visit, they can see your IP address. Their own privacy policies apply. While you type a subreddit name, Overheard asks Arctic Shift for suggestions.</p>
+  <p>If you ask it to fill in saved posts from a Reddit export, it sends the ids of those posts to Arctic Shift, and nothing else from the export.</p>
+  <p>Files, transcripts and videos you add are never sent anywhere. The app carries a list of the only addresses it may contact, and your browser blocks everything else. You can read that list at the top of the app page's source.</p>
+  <h2>YouTube</h2>
+  <p>The YouTube source uses YouTube API Services with a key you create. By using it you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. The <a href="https://policies.google.com/privacy">Google Privacy Policy</a> explains what Google does with your requests. Overheard reads public video details and public comments, stores them only in your browser, and deletes them within 30 days unless you refresh them. It never asks for access to your Google account.</p>
+  <h2>Hosting</h2>
+  <p>The site is served by GitHub Pages, which logs visitors' IP addresses for security. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>.</p>
+  <h2>If your words are in someone's project</h2>
+  <p>Overheard holds no copy of anyone's posts, so there's nothing here to remove. To take your Reddit posts out of the archive it searches, use the removal form linked from <a href="https://github.com/ArthurHeitmann/arctic_shift">Arctic Shift's page</a>. Posts marked as deleted at the source are skipped when people collect.</p>
+  <h2>Questions</h2>
+  <p>Open an issue on <a href="https://github.com/MehulKumars/overheard/issues">GitHub</a>.</p>
+</div></main>
+</body>
+</html>

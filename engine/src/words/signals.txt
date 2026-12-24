@@ -1,0 +1,218 @@
+# Phrases that mark a kind of statement. One per line.
+#   word*      any word starting with "word"
+#   (a|b)      either word
+#   _          any one word
+#   ..         up to three words
+#   $#         a price, like $20
+#   =N         strength, 1 to 5 (2 when left out)
+# Matching ignores case. Edit this file and rebuild to change what counts.
+
+[complaint]
+drives me (crazy|nuts|insane|mad) =4
+so (frustrating|annoying|tedious|painful) =4
+(really|very|super|incredibly|extremely|pretty|quite) (frustrating|annoying|tedious|painful|clunky|buggy) =4
+frustrat* =3
+infuriat* =4
+annoying =3
+annoys me =4
+nightmare =3
+pain in the (ass|butt|neck|arse) =4
+a (huge|real|major|massive|total|big) pain =4
+(huge|real|major|massive|biggest) (issue|problem|headache|gripe|complaint|drawback|downside) =4
+my (biggest|main|only|one) (issue|problem|gripe|complaint|frustration|annoyance|concern) =5
+(sick|tired|fed) (of|up) =3
+fed up with =4
+i (hate|despise|loathe) =4
+hate (that|how|when|it) =3
+can't stand =4
+(doesn't|don't|didn't|won't|never|not) (work|works|working) =3
+stopped working =4
+(broke|breaks|broken|breaking) =2
+(keeps|kept) (crashing|failing|breaking|losing|deleting|freezing|disconnecting|dropping|asking) =4
+(crashes|crashed|freezes|froze) =3
+(lost|losing|deleted|wiped|corrupted) (all|my|everything|data|notes|files|work) =4
+data loss =4
+waste of (time|money) =4
+wasted (hours|days|weeks|time|money|so) =4
+(super|so|too|really|painfully|insanely|extremely) slow =3
+(buggy|laggy|clunky|bloated|janky|unusable|unreliable) =3
+(terrible|horrible|awful|garbage|atrocious|abysmal) =3
+(poor|bad|terrible|horrible|awful|nonexistent) (support|documentation|docs|ux|ui|experience|quality|performance) =4
+no (support|response|documentation|docs) =2
+customer (support|service) (is|was|has) (terrible|awful|useless|nonexistent|horrible|bad) =5
+(gave|giving) up (on|because|after|trying) =4
+rage quit =4
+the (problem|issue|trouble|downside|catch) (is|with|was) =3
+such a (hassle|mess|pain|chore|joke) =4
+(impossible|difficult|hard) to (use|find|figure|configure|set|understand|navigate|cancel) =3
+way too (complicated|complex|many|much|slow|expensive) =3
+struggling (with|to) =3
+(disappoint*|letdown) =3
+deal breaker =4
+dealbreaker =4
+(regret|regretted) (buying|switching|using|paying|it) =4
+red flag =3
+got worse =4
+(going|gone|went) downhill =4
+enshittif* =4
+paywall* =3
+dark pattern* =4
+half baked =3
+
+[request]
+i wish (it|there|they|i|you|someone|we|this|that) =5
+wish (it|there|they|this|you) (had|was|were|would|could|did|supported|allowed|let) =5
+would be (nice|great|awesome|amazing|cool|good|helpful|useful|perfect) (if|to) =5
+would (love|kill|like) to (see|have|be) =4
+would love (a|an|if|for|some) =4
+(is|are) there (a|an|any|some) (way|tool|app|plugin|extension|software|service|site|website|program|library|alternative|setting|option|solution|product) =5
+is there anything (that|like|out|similar) =4
+(looking|searching|hunting) for (a|an|some|something|any|recommendations|suggestions|advice|alternatives) =5
+in search of =3
+(anyone|anybody|someone) (know|knows|have|recommend|suggest|aware) =4
+(does|do|has) (anyone|anybody) (know|have|use|used|tried|found|built|make) =4
+can (anyone|anybody|someone) (recommend|suggest|point|help) =5
+any (recommendations|suggestions|recommendation|suggestion|recs|ideas|advice|tips) =4
+(recommend|suggest) me =4
+please add =5
+(feature|enhancement) request =5
+(needs|need) (to|a) (have|support|add|better|way|proper) =3
+(missing|lacks|lacking|lack) (a|an|the|any|support|of|basic|feature|features) =3
+(only|one|biggest) thing (missing|lacking|i|it's|it) =4
+(why|how) (is|isn't|hasn't) (there|anyone|no) (no|a|built|made|one) =4
+why (can't|doesn't|won't|isn't) (it|they|this|there|i|we) =3
+someone (should|needs to|please) (build|make|create|add|write) =5
+if only =3
+hoping (for|they|someone|to) =2
+shut up and take my money =5
+support for _ would be =4
+what i (really|actually)? (want|need) is =5
+what i (want|need) is =5
+i (just|really) want (a|an|something|to) =3
+does (this|it|that) exist =4
+
+[question]
+how (do|can|should|would|does|did) (i|you|we|people|one|everyone|anyone|others|y'all) =3
+how to =2
+what (is|are|do|does|should|would) (the|you|i|people|your|everyone|best|a) =3
+which (is|are) (best|better|worth) =3
+which (should|would|do) (i|you) =3
+what's (the|your|a) (best|difference|point|deal|most|easiest|go) =4
+(what|which) (app|tool|software|one|setup|plan|version|service|option) =3
+why (do|does|did|is|are|would) =2
+(can|could) (you|someone|anyone) (explain|share|clarify|tell|show) =4
+(does|do|did|has|have|is|are) (anyone|anybody|everyone) (else)? =3
+does anyone else =4
+am i (missing|the|doing|wrong|crazy|supposed) =4
+(confused|unsure|unclear) (about|by|how|on|why|what|whether) =4
+i don't (understand|get) (how|why|what|the|it) =4
+can't figure out =4
+(new|newbie|beginner|noob) (to|here|question) =2
+eli5 =4
+is it (possible|worth|safe|normal|just|better|ok|okay) =4
+(should|shall) i (use|get|buy|go|switch|just|be|choose|pick) =4
+where (do|can|should) (i|you|we) =3
+
+[money]
+$# (a|per|every)? (month|year|mo|yr|week|user|seat|day) =5
+$# =2
+(worth|not worth) (it|the|paying|every|$#) =4
+worth (it|the|paying|every|$#) =3
+(too|so|very|really|ridiculously|insanely|way|overly) (expensive|pricey|costly) =5
+(expensive|overpriced|pricey|costly) =3
+(happy|willing|gladly) to pay =5
+(i'd|would|i'll|will) (gladly|happily)? pay (for|good|more|money|$#|extra) =5
+(i'd|would|i'll|will) pay (for|good|more|money|$#|extra) =5
+(shut|take) (up|my) (and|money) =4
+can't (afford|justify) =5
+(subscription|subscriptions) =2
+subscription (fatigue|model|based|only|price|cost) =4
+(price|prices|pricing|cost|costs) (increase|increased|hike|hikes|jump|went|is|are|has|have|going|per) =4
+(raised|raising|increased|doubled|tripled|hiked|jacked) (the|their|its)? (price|prices|pricing|cost) =5
+(raised|raising|increased|doubled|tripled|hiked|jacked) (the|their|its) (price|prices|pricing|cost) =5
+(raised|raising|increased|doubled|tripled|hiked) (price|prices|pricing) =5
+(one|1) time (purchase|payment|fee|price|license) =5
+lifetime (license|deal|plan|subscription|purchase|access) =5
+(free|paid|pro|premium|basic|enterprise|cheapest) (tier|plan|version) =3
+free alternative* =4
+(cheaper|cheapest) =3
+(refund|refunded|chargeback) =3
+for (free|that price|the price|the money) =2
+(paid|paying|spent|spending) (for|$#|over|about|money|too) =3
+good value =3
+rip off =4
+ripoff =4
+cash grab =4
+money grab =4
+
+[switching]
+(switched|switching|moved|moving|migrated|migrating|jumped|came|coming) (from|over from) =5
+(switched|switching|moved|moving|migrated|migrating|jumped|switch|move|migrate) (to|over to|back to) =4
+(thinking|considering|planning) (of|about|on) (switching|leaving|moving|migrating|cancelling|canceling) =5
+(considering|contemplating) (switching|leaving|moving|migrating|cancelling|canceling) =5
+(cancelled|canceled|cancelling|canceling|cancel) (my|the|our|it) =4
+(alternative|alternatives) (to|for) =4
+(replacement|substitute) for =4
+(replaced|replacing|replace) .. with =4
+(ditched|ditching|dropped|dumped|abandoned|left|leaving|quit) .. for =4
+(ditched|ditching|dumped|abandoned|uninstalled) =4
+(went|going|gone|came|go) back to =4
+(moved|moving|move) (away|off|on) (from|of) =5
+(looking|want) to (switch|leave|migrate|move) =5
+(compared|comparing) (to|with) =2
+better than =3
+_ (vs|versus) _ =3
+instead of =2
+(stopped|stop) (using|paying|subscribing) =4
+used to (use|love|pay|be) =3
+(locked|lock) in =3
+vendor lock =4
+
+[workaround]
+(my|a|the|current|only|dirty|ugly|hacky) (workaround|work around|hack|kludge) =5
+workaround* =4
+(ended|wound) up (writing|building|making|using|creating|just|doing|having) =4
+(wrote|made|built|hacked|cobbled|threw|rigged|set) (up|together)? (a|my|my own|an|some|together) (own|script|spreadsheet|macro|shortcut|bot|cron|plugin|little|quick|small|custom|tool) =5
+(wrote|made|built|coded|created) (a|my|an|some|this) (own|script|spreadsheet|macro|shortcut|bot|cron|plugin|little|quick|small|custom|tool) =5
+(use|using|used|have|keep) (a|an|my) (spreadsheet|script|excel|cron|google|notepad) =4
+(manually|by hand) =3
+copy (and|n)? (paste|pasting) =3
+copy pasting =3
+(duct|duck) tape* =5
+(hacky|janky|roundabout|convoluted) (solution|way|setup|script|fix|method) =5
+(for now|in the meantime) (i|we|i'm) =3
+i (just|usually|currently) (use|do|keep|export|copy|write|run|email) =2
+(the|a) (trick|fix|solution) (is|was|for|that) =3
+jump through (hoops|_ hoops) =4
+(every|each) time i (have|need|want|open|try) =3
+i have to (manually|constantly|always|keep|export|copy|restart|remember|open) =4
+(takes|took|spend|spent|spending) (me|us|_)? (hours|days|forever|ages) =3
+(takes|took|spend|spent|spending) (me|us|_) (hours|days|forever|ages) =3
+
+[praise]
+(absolutely|really|just|truly|genuinely) (love|loving|adore) =4
+i love (it|this|how|the|that|my|using) =4
+(love|loving) (it|this) =3
+game changer =4
+game changing =4
+(highly|strongly|definitely|would|can't) recommend =4
+(can't|couldn't|cannot) (recommend|praise) .. enough =5
+(best|greatest) (thing|app|tool|purchase|decision|one|money|software|option) =3
+(worked|works|working) (great|perfectly|flawlessly|well|like a charm|beautifully|really well) =4
+(super|really|very|so|incredibly|extremely) (easy|simple|fast|useful|helpful|smooth|intuitive|polished|reliable|solid) =3
+(life|time) (saver|changing|saving) =4
+lifesaver =4
+(never|haven't) looked back =5
+(changed|transformed) my (life|workflow|work) =5
+just works =4
+(rock|super) solid =4
+(blown|blew) (away|my mind|me away) =4
+(amazing|fantastic|excellent|brilliant|awesome|phenomenal|superb) =2
+so (glad|happy) (i|with|that|they) =3
+(happy|impressed|pleased|satisfied) with =3
+worth every (penny|cent|dollar) =5
+hats off =3
+kudos =3
+couldn't be happier =5
+(can't|couldn't) live without =5
+my (favorite|favourite) =3

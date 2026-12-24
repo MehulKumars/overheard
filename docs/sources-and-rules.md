@@ -1,0 +1,45 @@
+# Sources and their rules
+
+Checked 24 December 2026. This is a summary for people deciding whether to use a source. It isn't legal advice.
+
+## Reddit
+
+| Date | What changed |
+| --- | --- |
+| 11 Nov 2025 | Self-service API keys ended. New access needed approval. |
+| 30 May 2026 | Reading `.json` pages without logging in began returning errors. |
+| 31 Oct 2026 | Reddit stopped accepting requests for public API access. |
+| 18 Nov 2026 | RSS feeds were reported to have stopped. |
+| 12 Jan 2027 | Access starts closing for apps that haven't registered on Reddit's Developer Platform. |
+| Mar 2027 | Public API access closes for the apps that remain. |
+
+These dates come from [redditapis.com](https://www.redditapis.com/blogs/reddit-data-api-october-31-cutoff-2026) and [FetchLayer](https://fetchlayer.dev/blog/reddit-api-closed-2026), which quote Reddit's posts in r/redditdev. Both sell Reddit data, and we couldn't open Reddit's own posts to confirm them.
+
+**Does using your own account make scraping allowed?** No. [Reddit's User Agreement](https://ag.ny.gov/sites/default/files/social-media-policy-report/2026-q1q2-reddit-inc-policy-1.pdf) (effective 1 July 2026) says users may not "access, search, or collect data from the Services by any means (automated or otherwise) except as permitted in these Terms", and that "scraping the Services without Reddit's prior written consent is prohibited". Creating an account is how you agree to that. In [Meta v. Bright Data](https://techcrunch.com/2024/01/24/court-rules-in-favor-of-a-web-scraper-bright-data-which-meta-had-used-and-then-sued) (2024), a US court found that Meta's terms didn't cover scraping public pages while logged out, which is a reason to think logging in makes the position weaker.
+
+So Overheard has no Reddit login and never uses your Reddit session. What it does use:
+
+- **Your account export.** Reddit gives you a copy of your own data on request. Only your posts, comments and saved items are read.
+- **Pages you save by hand** with your browser's Save command. The clause above is broad, so whether Reddit is happy with this is a judgement call that's yours to make.
+- **[Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift)**, an independent archive with a free public API. It says a couple of requests a second is fine, and Overheard stays under that. It stopped collecting new posts on [17 December 2026](https://think-pol.com/blogs/arctic-shift); its maintainer expects it to return but gives no date. Another archivist removed his dumps in July 2026 [at Reddit's request](https://chatterapi.com/blog/pushshift-vs-pullpush-vs-arctic-shift), so this source may not last.
+
+Posts that the archive marks as deleted later are skipped.
+
+## YouTube
+
+Comments come through the official [YouTube Data API](https://developers.google.com/youtube/v3) with a key you create. The [developer policies](https://developers.google.com/youtube/terms/developer-policies) shape how Overheard treats them:
+
+- Stored data is deleted or refreshed within 30 days (III.E.4). Overheard deletes it when you open the app after that.
+- Apps can't derive new metrics from the data (III.E.4.h). These comments can be read, searched and quoted, but they're left out of every count, chart and theme.
+- Transcripts of other people's videos aren't available through the API. Copying one from the video's own transcript panel is.
+
+YouTube's [terms](https://www.youtube.com/t/terms) forbid automated access and downloading outside the API. The web app does neither. The command-line tool's `youtube` command does both, and [says so](../cli/README.md).
+
+## The others
+
+| Source | Access | Limit |
+| --- | --- | --- |
+| [Hacker News search](https://hn.algolia.com/api) | Public API, no key | 1,000 results per search |
+| [Stack Exchange](https://api.stackexchange.com/docs/throttle) | Public API, no key. Posts are licensed CC BY-SA, so credit them when you publish. | 300 requests a day |
+| [Lemmy](https://join-lemmy.org/docs/contributors/04-api.html) | Public API, no key | Set by each server |
+| [GitHub](https://docs.github.com/en/rest/search/search) | Public API, no key | 10 searches a minute, 60 other requests an hour |
