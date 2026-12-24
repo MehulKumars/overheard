@@ -12,7 +12,8 @@ const blocked = [];
 page.on('console', (m) => { if (/CORS|Content Security/.test(m.text())) blocked.push(m.text().slice(0, 200)); });
 // When a service refuses, its own words are the quickest way to see whose fault it is.
 page.on('response', async (r) => { if (!r.url().startsWith(site.url) && r.status() >= 400) console.log(`  ${r.status()} ${r.url().replace(/key=[^&]+/, 'key=…')}\n      ${(await r.text().catch(() => '')).slice(0, 300)}`); });
-page.on('requestfailed', (r) => { if (!r.url().startsWith(site.url)) console.log(`  failed: ${r.failure()?.errorText} ${r.url().replace(/key=[^&]+/, 'key=…')}`); });
+const hidden = new Map();
+page.on('requestfailed', (r) => { if (!r.url().startsWith(site.url)) { hidden.set(new URL(r.url()).host, r.url()); console.log(`  failed: ${r.failure()?.errorText} ${r.url().replace(/key=[^&]+/, 'key=…')}`); } });
 const rows = [];
 const jobs = [
   ['Reddit', 'sync', async () => page.fill('#subs', 'ObsidianMD')],
@@ -58,6 +59,14 @@ await page.locator('.acts button:has-text("Show")').first().click().catch(() => 
 await page.waitForTimeout(800);
 console.log('  deepest reply shown:', await page.evaluate(() => { let max = 0; for (const r of document.querySelectorAll('.reply')) { let d = 0; for (let e = r; e; e = e.parentElement) if (e.classList.contains('reply')) d++; max = Math.max(max, d); } return max; }), 'levels');
 
+// A browser hides replies that lack permission headers, which includes most "slow down" pages. Ask again without one.
+const refused = new Set();
+for (const [host, link] of hidden) {
+  const r = await fetch(link, { headers: { 'user-agent': 'overheard-live-check' }, signal: AbortSignal.timeout(30000) }).catch((e) => ({ status: `no reply (${e.cause?.code ?? e.name})`, headers: new Headers(), text: async () => '' }));
+  if ([403, 429].includes(r.status)) refused.add(host);
+  console.log(`\nOutside the browser, ${host} says ${r.status}; allow-origin: ${r.headers.get('access-control-allow-origin')}; remaining: ${r.headers.get('x-ratelimit-remaining')}\n      ${(await r.text()).replace(/\s+/g, ' ').slice(0, 300)}`);
+}
+
 let archiveDown = false;
 if (!rows[0][1]) {
   archiveDown = true;
@@ -85,4 +94,4 @@ site.close();
 // An outage at the archive isn't something this project can fix, so it's a warning rather than a failure.
 if (archiveDown) console.log('::warning::The Reddit archive is down: it refuses the examples in its own documentation too.');
 // Test machines share addresses, so a used-up hourly limit is somebody else's doing.
-process.exitCode = rows.some((r) => !r[1] && !(archiveDown && r[0] === 'Reddit') && !/request limit is used up/.test(r[2])) ? 1 : 0;
+process.exitCode = rows.some((r) => !r[1] && !(archiveDown && r[0] === 'Reddit') && !/request limit is used up/.test(r[2]) && !(r[0] === 'GitHub' && refused.has('api.github.com'))) ? 1 : 0;

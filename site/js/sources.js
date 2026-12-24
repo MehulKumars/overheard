@@ -49,7 +49,7 @@ const epoch = (d) => (d ? Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000) : null
 export const cleanSub = (s) => s.replace(/^https?:\/\/(www\.|old\.)?reddit\.com/i, '').replace(/^\/?r\//i, '').split('/')[0].replace(/[^\w]/g, '');
 
 const ARCTIC = 'https://arctic-shift.photon-reddit.com/api';
-const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: 600, instead: x.tries ? '' : ' Meanwhile you can still add your Reddit export, saved threads or archive files below.', explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
+const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: 600, instead: x.tries ? '' : ' You can still open saved threads, your Reddit export or archive files.', explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
 
 /** More than this and the archive's own download tool is the kinder way to get it. */
 export const WHOLE_LIMIT = 100000;
