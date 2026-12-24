@@ -4,25 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overheard</title>
-<meta name="description" content="Collect, mark up and summarise what people say in public communities. Runs entirely in your browser.">
+<meta name="description" content="See what people say about something, across public communities. Runs entirely in your browser.">
 <!-- The browser refuses any connection that isn't on this list. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'self' https://arctic-shift.photon-reddit.com https://hn.algolia.com https://api.stackexchange.com https://api.github.com https://www.googleapis.com https://lemmy.world https://lemmy.ml https://programming.dev https://sh.itjust.works https://lemmy.ca https://feddit.org https://lemmy.dbzer0.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'self' https://arctic-shift.photon-reddit.com https://api.bsky.app https://itunes.apple.com https://hn.algolia.com https://api.stackexchange.com https://api.github.com https://www.googleapis.com https://lemmy.world https://lemmy.ml https://programming.dev https://sh.itjust.works https://lemmy.ca https://feddit.org https://lemmy.dbzer0.com">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1d1e33" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#17181a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="stylesheet" href="../css/style.css">
 <link rel="modulepreload" href="../js/app.js">
 </head>
-<body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="#/" aria-label="Overheard, start a new search"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z" fill="#ffe83d"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z" fill="#1c1d3a"/></svg><span>Overheard</span></a>
-  <nav aria-label="Overheard"><a id="new" href="#/" hidden>New search</a><a href="../#sources">About</a><a href="#/settings">Settings</a></nav>
-</div></header>
-<section id="head" class="head" aria-label="This search" hidden></section>
-<main class="wrap" id="main" tabindex="-1"><p class="soft">Starting the engine…</p><noscript><p class="note bad">Overheard runs inside your browser, so it needs JavaScript turned on.</p></noscript></main>
-<div id="working" role="status" hidden>Reading through everything you collected…<progress aria-label="Working"></progress></div>
+<body data-view="home">
+<header class="top">
+  <a class="brand" href="#/" aria-label="Overheard, new search"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z" fill="#ffe83d"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z" fill="#17181a"/></svg><span>Overheard</span></a>
+  <form id="again" role="search" hidden><svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2 21 21"/></svg><input id="q" type="search" aria-label="Search for something else" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button class="sr">Search</button></form>
+  <div id="tools"></div>
+</header>
+<main id="main" tabindex="-1" class="busy"><noscript>Overheard needs JavaScript and WebAssembly.</noscript></main>
+<div id="working" role="status" hidden>Reading everything this search found…</div>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="../js/app.js"></script>
 </body>

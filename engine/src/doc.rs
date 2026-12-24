@@ -10,7 +10,7 @@ fn zero<T: Default + PartialEq>(v: &T) -> bool {
 pub struct Doc {
     /// Site-qualified id, e.g. "reddit:t3_abc123".
     pub id: String,
-    /// reddit, hackernews, stackexchange, lemmy, github, youtube, discourse, transcript or file.
+    /// reddit, hackernews, bluesky, appstore, stackexchange, lemmy, github, youtube, discourse, transcript or file.
     pub src: String,
     /// post, comment, answer or transcript.
     pub kind: String,
@@ -27,6 +27,9 @@ pub struct Doc {
     pub score: i64,
     #[serde(default, skip_serializing_if = "zero")]
     pub replies: u32,
+    /// One to five, for app reviews. 0 means this isn't a review.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub stars: u8,
     #[serde(default, skip_serializing_if = "zero")]
     pub created: i64,
     #[serde(default, skip_serializing_if = "String::is_empty")]

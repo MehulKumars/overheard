@@ -1,5 +1,6 @@
 //! What the collection says: signals, themes, trends, comparisons, links and communities.
 
+use crate::about::Reach;
 use crate::doc::Doc;
 use crate::index::{hit_marks, own_words, query_marks, segments, snippet, Index, Mark, Query, Sort};
 use crate::text::{civil, days_from_civil, fold, sentence_at, stem, tokenize, Token};
@@ -12,6 +13,8 @@ pub struct View<'a> {
     pub ix: &'a Index,
     pub words: &'a Words,
     pub now: i64,
+    /// What the search was about. Everything below is limited to the items it covers.
+    pub reach: Option<&'a Reach>,
 }
 
 fn round(x: f32) -> f64 {
@@ -42,8 +45,23 @@ struct Quote {
 impl<'a> View<'a> {
     pub fn scope(&self, q: &str) -> (Query, Vec<u32>) {
         let q = Query::parse(q, self.now);
-        let ids = self.ix.search(self.docs, &q, Sort::Relevance).into_iter().map(|x| x.0).collect();
+        let ids = self.find(&q, Sort::Relevance).into_iter().map(|x| x.0).collect();
         (q, ids)
+    }
+
+    fn find(&self, q: &Query, sort: Sort) -> Vec<(u32, f32)> {
+        let mut v = self.ix.search(self.docs, q, sort);
+        if let Some(r) = self.reach {
+            v.retain(|(i, _)| r.on[*i as usize]);
+        }
+        v
+    }
+
+    /// Everything worth highlighting in a text: the search itself, then whatever is being filtered for.
+    fn marks(&self, text: &str, q: &Query) -> Vec<Mark> {
+        let mut m = self.reach.map(|r| r.about.marks(text, r.loose)).unwrap_or_default();
+        m.extend(query_marks(text, q));
+        m
     }
 
     fn counted(&self, q: &str) -> (Query, Vec<u32>) {
@@ -68,7 +86,7 @@ impl<'a> View<'a> {
     /// The facts every item in a list carries.
     pub fn card(&self, i: u32) -> Value {
         let d = &self.docs[i as usize];
-        json!({"id": d.id, "src": d.src, "kind": d.kind, "community": d.community, "score": d.score, "replies": d.replies, "created": d.created, "url": d.url, "thread": d.thread,
+        json!({"id": d.id, "src": d.src, "kind": d.kind, "community": d.community, "score": d.score, "stars": d.stars, "replies": d.replies, "created": d.created, "url": d.url, "thread": d.thread,
             "have": self.gathered(i), "heading": self.heading(i), "signals": self.ix.categories(i, 2), "copies": self.ix.copies.get(&i).copied().unwrap_or(0), "suspicious": self.ix.suspicious[i as usize]})
     }
 
@@ -84,7 +102,7 @@ impl<'a> View<'a> {
 
     pub fn search(&self, q: &str, sort: Sort, offset: usize, limit: usize) -> Value {
         let query = Query::parse(q, self.now);
-        let found = self.ix.search(self.docs, &query, sort);
+        let found = self.find(&query, sort);
         let items: Vec<Value> = found
             .iter()
             .skip(offset)
@@ -125,7 +143,8 @@ impl<'a> View<'a> {
         }
         let transcript = self.docs[at].kind == "transcript";
         tops.sort_by_key(|i| {
-            (self.docs[*i as usize].kind != "post", if transcript { *i as i64 } else { -self.docs[*i as usize].score })
+            let d = &self.docs[*i as usize];
+            (d.kind != "post", if transcript { *i as i64 } else { -d.score }, -d.created)
         });
         let mut stack: Vec<(u32, usize)> = tops.iter().rev().map(|i| (*i, 0)).collect();
         let mut seen = HashSet::new();
@@ -136,10 +155,10 @@ impl<'a> View<'a> {
             }
             let d = &self.docs[i as usize];
             let mut c = self.card(i);
-            let mut marks = hit_marks(&self.ix.body_hits[i as usize]);
-            marks.extend(query_marks(&d.body, &query));
-            c["title"] = segments(&d.title, 0, d.title.len(), query_marks(&d.title, &query));
-            c["text"] = segments(&d.body, 0, d.body.len(), marks);
+            c["title"] = segments(&d.title, 0, d.title.len(), self.marks(&d.title, &query));
+            c["text"] = segments(&d.body, 0, d.body.len(), self.marks(&d.body, &query));
+            c["on"] = json!(self.reach.is_none_or(|r| r.on[i as usize]));
+            c["says"] = json!(self.reach.is_some_and(|r| r.says[i as usize]));
             c["depth"] = json!(depth);
             c["links"] = json!(d.links);
             c["focus"] = json!(d.id == id);
@@ -147,13 +166,98 @@ impl<'a> View<'a> {
             c["orphan"] = json!(depth == 0 && !d.parent.is_empty() && d.parent != d.thread);
             items.push(c);
             if let Some(k) = kids.get_mut(d.id.as_str()) {
-                k.sort_by_key(|i| self.docs[*i as usize].score);
+                // The best-liked reply comes first, then the earliest. Reviews read newest first.
+                let reviews = d.src == "appstore";
+                k.sort_by_key(|i| {
+                    let x = &self.docs[*i as usize];
+                    (if reviews { 0 } else { x.score }, if reviews { x.created } else { -x.created })
+                });
                 for x in k.iter() {
                     stack.push((*x, depth + 1));
                 }
             }
         }
         json!({"heading": self.heading(at as u32), "items": items})
+    }
+
+    /// One row per conversation, the way people look for things: what it is, where, when, and the part that matters.
+    pub fn rows(&self, q: &str, src: &str, sort: &str, offset: usize, limit: usize) -> Value {
+        struct Row {
+            best: u32,
+            rank: (bool, u32, f32),
+            root: Option<u32>,
+            when: i64,
+            found: usize,
+        }
+        let query = Query::parse(q, self.now);
+        let says = |i: u32| self.reach.is_none_or(|r| r.about.is_empty() || r.says[i as usize]);
+        let mut rows: HashMap<&str, Row> = HashMap::new();
+        for (i, score) in self.find(&query, Sort::Relevance) {
+            let d = &self.docs[i as usize];
+            let root = d.id == d.thread;
+            // With a filter on, every match counts. Without one, replies only count when they mention the search.
+            if q.trim().is_empty() && !root && !says(i) && self.reach.is_some_and(|r| !r.about.is_empty()) {
+                continue;
+            }
+            let strength = query.signals.iter().map(|c| self.ix.strength(i, *c)).max().unwrap_or(0);
+            let rank = (if q.trim().is_empty() { root } else { says(i) }, strength, score);
+            let r = rows.entry(d.thread.as_str()).or_insert(Row { best: i, rank, root: None, when: 0, found: 0 });
+            r.found += 1;
+            if root {
+                r.root = Some(i);
+            }
+            r.when = r.when.max(d.created);
+            if rank.partial_cmp(&r.rank).is_some_and(|o| o.is_gt()) {
+                (r.best, r.rank) = (i, rank);
+            }
+        }
+        for (id, r) in rows.iter_mut() {
+            if r.root.is_none() {
+                r.root = self.ix.threads[*id].iter().copied().find(|i| self.docs[*i as usize].id == *id);
+            } else if q.trim().is_empty() && self.docs[r.root.unwrap() as usize].created > 0 {
+                // A post is as old as itself. A passing mention is as old as the mention.
+                r.when = self.docs[r.root.unwrap() as usize].created;
+            }
+        }
+        let mut by: HashMap<&str, usize> = HashMap::new();
+        for r in rows.values() {
+            *by.entry(self.docs[r.best as usize].src.as_str()).or_default() += 1;
+        }
+        let mut by: Vec<_> = by.into_iter().collect();
+        by.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let mut list: Vec<(&str, Row)> =
+            rows.into_iter().filter(|(_, r)| src.is_empty() || self.docs[r.best as usize].src == src).collect();
+        let size = |r: &Row| r.root.map_or(0, |i| (self.docs[i as usize].replies as usize).max(self.gathered(i)));
+        let score = |r: &Row| self.docs[r.root.unwrap_or(r.best) as usize].score;
+        list.sort_by(|(x, a), (y, b)| {
+            match sort {
+                "best" => b.rank.partial_cmp(&a.rank).unwrap_or(std::cmp::Ordering::Equal),
+                "discussed" => size(b).cmp(&size(a)),
+                "score" => score(b).cmp(&score(a)),
+                "oldest" => (a.when == 0).cmp(&(b.when == 0)).then(a.when.cmp(&b.when)),
+                _ => b.when.cmp(&a.when),
+            }
+            .then(b.when.cmp(&a.when))
+            .then(x.cmp(y))
+        });
+        let items: Vec<Value> = list
+            .iter()
+            .skip(offset)
+            .take(limit)
+            .map(|(id, r)| {
+                let d = &self.docs[r.best as usize];
+                let head = r.root.map(|i| &self.docs[i as usize]).filter(|x| !x.title.is_empty());
+                let title = head.map_or(self.heading(r.best), |x| x.title.clone());
+                let mut marks = self.marks(&d.body, &query);
+                marks.extend(hit_marks(&self.ix.body_hits[r.best as usize]).into_iter().filter(|m| {
+                    query.signals.iter().any(|c| CATEGORIES[*c as usize] == m.class)
+                }));
+                json!({"id": id, "at": d.id, "src": d.src, "kind": d.kind, "community": d.community, "when": r.when, "score": score(r), "stars": d.stars,
+                    "title": segments(&title, 0, title.len(), self.marks(&title, &query)), "text": snippet(&d.body, marks, 260),
+                    "replies": size(r), "have": r.root.map_or(0, |i| self.gathered(i)), "found": r.found, "copies": self.ix.copies.get(&r.best).copied().unwrap_or(0), "suspicious": self.ix.suspicious[r.best as usize]})
+            })
+            .collect();
+        json!({"total": list.len(), "sources": by, "items": items, "loose": self.reach.is_none_or(|r| r.loose), "more": self.reach.map_or(0, |r| r.more), "notes": query.notes})
     }
 
     /// The items of one thread in reading order, with how deeply each is nested.
@@ -271,7 +375,8 @@ impl<'a> View<'a> {
     /// Phrases many different people use. `mute` holds phrases the person has hidden.
     pub fn theme_list(&self, ids: &[u32], skip: &Query, mute: &[String], want: usize) -> Vec<Theme> {
         let muted: HashSet<String> = mute.iter().map(|m| key_of(m)).collect();
-        let (qw, _, qp) = skip.marks();
+        let (mut qw, _, qp) = skip.marks();
+        qw.extend(self.reach.iter().flat_map(|r| r.about.stems()));
         let toks: Vec<Vec<Token>> = ids
             .iter()
             .map(|i| {
@@ -861,7 +966,9 @@ impl<'a> View<'a> {
     pub fn overview(&self) -> Value {
         let mut by: HashMap<&str, u32> = HashMap::new();
         let (mut lo, mut hi, mut expiring) = (i64::MAX, 0, 0);
-        for d in self.docs {
+        let covered: Vec<&Doc> =
+            self.docs.iter().enumerate().filter(|(i, _)| self.reach.is_none_or(|r| r.on[*i])).map(|x| x.1).collect();
+        for d in &covered {
             *by.entry(&d.src).or_default() += 1;
             if d.created > 0 {
                 lo = lo.min(d.created);
@@ -873,7 +980,7 @@ impl<'a> View<'a> {
         }
         let mut by: Vec<(&str, u32)> = by.into_iter().collect();
         by.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-        json!({"items": self.docs.len(), "voices": voices(self.docs.iter()), "threads": self.ix.threads.len(), "sources": by, "from": if hi == 0 { 0 } else { lo }, "to": hi, "copies": self.ix.copy_of.iter().filter(|c| **c != u32::MAX).count(), "suspicious": self.ix.suspicious.iter().filter(|x| **x).count(), "expiring": expiring})
+        json!({"items": self.docs.len(), "covered": covered.len(), "voices": voices(covered.iter().copied()), "threads": covered.iter().map(|d| d.thread.as_str()).collect::<HashSet<_>>().len(), "sources": by, "from": if hi == 0 { 0 } else { lo }, "to": hi, "copies": self.ix.copy_of.iter().filter(|c| **c != u32::MAX).count(), "suspicious": self.ix.suspicious.iter().filter(|x| **x).count(), "expiring": expiring})
     }
 }
 
@@ -1032,7 +1139,7 @@ mod tests {
     fn with<R>(docs: Vec<Doc>, f: impl Fn(View) -> R) -> R {
         let w = Words::load();
         let ix = Index::build(&docs, &w);
-        f(View { docs: &docs, ix: &ix, words: &w, now: 1_760_000_000 })
+        f(View { docs: &docs, ix: &ix, words: &w, now: 1_760_000_000, reach: None })
     }
 
     fn corpus() -> Vec<Doc> {

@@ -22,7 +22,8 @@ jobs:
       - if: inputs.words != ''
         run: node scripts/ask.mjs
         env:
-          SITE: https://mehulkumars.github.io/overheard
+          # On another branch, try that branch's own copy instead of the published one.
+          SITE: ${{ github.ref == 'refs/heads/main' && 'https://mehulkumars.github.io/overheard' || '' }}
           WORDS: ${{ inputs.words }}
           PLATFORMS: ${{ inputs.platforms }}
       - if: inputs.words == '' || inputs.words == null

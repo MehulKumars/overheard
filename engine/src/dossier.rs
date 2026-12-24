@@ -405,7 +405,10 @@ fn threads(v: &View, q: &str, hide: bool) -> String {
             continue;
         }
         let items: Vec<(u32, usize)> =
-            v.nested(root).into_iter().filter(|(i, _)| !v.ix.suspicious[*i as usize]).collect();
+            v.nested(root).into_iter().filter(|(i, _)| {
+                let covered = v.reach.is_none_or(|r| r.on[*i as usize]) || v.docs[*i as usize].id == *root;
+                covered && !v.ix.suspicious[*i as usize]
+            }).collect();
         let Some(first) = items.first().map(|x| &v.docs[x.0 as usize]) else { continue };
         let has_post = first.kind == "post";
         let name = if first.heading().is_empty() { "Untitled" } else { first.heading() };
@@ -450,7 +453,7 @@ pub fn export(v: &View, q: &str, format: &str, hide: bool) -> Vec<u8> {
     let mut out = String::new();
     let clean = |s: &str| if hide { scrub(s) } else { s.to_string() };
     if format == "csv" {
-        out.push_str("\u{FEFF}source,community,kind,date,score,replies,title,text,signals,url,id,reply_to,thread\r\n");
+        out.push_str("\u{FEFF}source,community,kind,date,score,replies,title,text,signals,url,id,reply_to,thread,stars\r\n");
     }
     if format == "json" {
         out.push('[');
@@ -473,6 +476,7 @@ pub fn export(v: &View, q: &str, format: &str, hide: bool) -> Vec<u8> {
                 d.id.clone(),
                 d.parent.clone(),
                 d.thread.clone(),
+                if d.stars > 0 { d.stars.to_string() } else { String::new() },
             ];
             out.push_str(&row.iter().map(|c| csv_cell(c)).collect::<Vec<_>>().join(","));
             out.push_str("\r\n");
@@ -507,7 +511,7 @@ mod tests {
     fn with<R>(d: Vec<Doc>, f: impl Fn(View) -> R) -> R {
         let w = Words::load();
         let ix = Index::build(&d, &w);
-        f(View { docs: &d, ix: &ix, words: &w, now: 0 })
+        f(View { docs: &d, ix: &ix, words: &w, now: 0, reach: None })
     }
 
     #[test]

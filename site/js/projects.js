@@ -1,5 +1,5 @@
 // Starting, opening, sharing and deleting searches.
-import { app, newProject, save, loaded, go, worthKeeping } from './state.js';
+import { app, newProject, save, loaded, go, worthKeeping, resetList } from './state.js';
 import { store } from './store.js';
 import { toast, download, slug, confirmBox, promptBox } from './dom.js';
 import { running } from './collect.js';
@@ -13,7 +13,7 @@ export function openProject(p) {
 /** Only one search is open at a time, so leaving one that's still collecting stops it. */
 export async function free() {
   if (!running()) return true;
-  if (!(await confirmBox(`“${app.project.name}” is still collecting. Stop it?`, 'What has arrived so far is kept, and you can update it later.', 'Stop it', 'Let it finish'))) return false;
+  if (!(await confirmBox(`“${app.project.name}” is still collecting. Stop it?`, 'What has arrived so far is kept, and you can check for more later.', 'Stop it', 'Let it finish'))) return false;
   for (const r of app.runs) if (r.state === 'running') r.abort.abort(new Error('stopped'));
   await new Promise((ok) => { setTimeout(ok, 400); });
   return true;
@@ -31,17 +31,18 @@ export async function switchTo(p) {
   if (p.id !== app.project?.id) {
     if (!(await free())) return;
     openProject(p);
+    resetList();
   }
-  go('posts');
+  go('results');
 }
 
 export async function renameProject() {
   const name = await promptBox('Rename', 'Name', app.project.name, 'Rename');
-  if (name) { app.project.name = name; await save(); }
+  if (name) { app.project.name = name; await save(); app.changed(); }
 }
 
 export async function deleteProject(p = app.project) {
-  if (!(await confirmBox(`Delete “${p.name}”?`, 'Its posts, comments and brief are removed from this browser. This can\'t be undone.', 'Delete'))) return false;
+  if (!(await confirmBox(`Delete “${p.name}”?`, 'Its posts and everything you kept from them are removed from this browser. This can\'t be undone.', 'Delete'))) return false;
   if (p.id === app.project?.id) {
     for (const r of app.runs) if (r.state === 'running') r.abort.abort(new Error('stopped'));
     openProject(newProject('Untitled'));
@@ -67,13 +68,14 @@ export async function openProjectFile(file) {
   try { d = JSON.parse(await file.text()); } catch { toast('That backup file is damaged.'); return; }
   if (d.overheard !== 1 || !d.project || !d.items) { toast('That isn\'t an Overheard backup.'); return; }
   if (!(await free())) return;
-  const fresh = newProject(String(d.project.name ?? 'Opened from a file').slice(0, 80));
   const src = d.project;
+  const fresh = newProject(String(src.name ?? 'Opened from a file').slice(0, 80), typeof src.about === 'string' ? src.about : '', src.form ?? null);
   Object.assign(fresh, { next: Number(src.next) || 1, pins: Array.isArray(src.pins) ? src.pins : [], mute: Array.isArray(src.mute) ? src.mute : [], names: Array.isArray(src.names) ? src.names : [], brief: src.brief ?? {}, batches: (Array.isArray(src.batches) ? src.batches : []).filter((b) => typeof d.items[b.id] === 'string') });
   const encoder = new TextEncoder();
   for (const b of fresh.batches) await store.saveItems(fresh.id, b.id, encoder.encode(d.items[b.id]));
   await store.saveProject(fresh);
   openProject(fresh);
+  resetList();
   toast(`Opened “${fresh.name}”.`);
-  go('posts');
+  go('results');
 }

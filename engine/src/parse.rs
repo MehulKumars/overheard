@@ -114,7 +114,9 @@ fn walk(v: &Value, h: &Hint, out: &mut Sink, thread: &str) {
             if s(v, "kind") == "more" {
                 return;
             }
-            let known = reddit(v, h, out, thread)
+            let known = bluesky(v, h, out)
+                .or_else(|| appstore(v, h, out))
+                .or_else(|| reddit(v, h, out, thread))
                 .or_else(|| hackernews(v, h, out))
                 .or_else(|| stackexchange(v, h, out))
                 .or_else(|| lemmy(v, h, out))
@@ -130,7 +132,7 @@ fn walk(v: &Value, h: &Hint, out: &mut Sink, thread: &str) {
                 return;
             }
             let mut found = false;
-            for k in ["data", "children", "hits", "items", "posts", "comments", "answers", "results", "replies", "docs"]
+            for k in ["data", "children", "hits", "items", "posts", "comments", "answers", "results", "replies", "docs", "thread"]
             {
                 if let Some(x) = o.get(k).filter(|x| x.is_object() || x.is_array()) {
                     found = true;
@@ -427,6 +429,118 @@ fn lemmy(v: &Value, h: &Hint, out: &mut Sink) -> Known {
         ..Doc::default()
     });
     Some((pid.clone(), pid))
+}
+
+/// A post from Bluesky's search, or one branch of a conversation.
+fn bluesky(v: &Value, h: &Hint, out: &mut Sink) -> Known {
+    let p = v.get("post").filter(|p| p.is_object()).unwrap_or(v);
+    let uri = s(p, "uri");
+    let (did, key) = uri.strip_prefix("at://")?.split_once("/app.bsky.feed.post/")?;
+    let id_of = |u: &str| {
+        u.strip_prefix("at://").and_then(|x| x.split_once("/app.bsky.feed.post/")).map(|(a, b)| format!("bsky:{a}/{b}"))
+    };
+    let id = format!("bsky:{did}/{key}");
+    let rec = p.get("record")?;
+    let reply = |k: &str| rec.get("reply").and_then(|r| r.get(k)).and_then(|r| id_of(s(r, "uri")));
+    let thread = reply("root").unwrap_or_else(|| id.clone());
+    out.label = "Bluesky".into();
+    // Some people ask not to be shown outside Bluesky, and some posts are marked as adult.
+    let labelled = [Some(p), p.get("author"), rec.get("labels")].into_iter().flatten().any(|x| {
+        ["labels", "values"].iter().filter_map(|k| x.get(*k)?.as_array()).flatten().any(|l| {
+            matches!(
+                s(l, "val"),
+                "!no-unauthenticated" | "!hide" | "!takedown" | "porn" | "sexual" | "nudity" | "graphic-media" | "gore" | "spam"
+            )
+        })
+    });
+    if labelled {
+        out.empty += 1;
+        return Some((id, thread));
+    }
+    let author = p.get("author");
+    let mut links = Vec::new();
+    let facets = rec.get("facets").and_then(Value::as_array).into_iter().flatten();
+    for f in facets.filter_map(|f| f.get("features")?.as_array()).flatten() {
+        if s(f, "uri").starts_with("http") {
+            links.push(s(f, "uri").to_string());
+        }
+    }
+    if let Some(u) = rec.get("embed").and_then(|e| e.get("external")).map(|e| s(e, "uri")).filter(|u| u.starts_with("http")) {
+        if !links.iter().any(|l| l == u) {
+            links.push(u.into());
+        }
+    }
+    out.add(Doc {
+        id: id.clone(),
+        src: "bluesky".into(),
+        kind: if thread == id { "post" } else { "comment" }.into(),
+        community: "Bluesky".into(),
+        voice: voice(h.salt, "bsky", author.map(|a| s(a, "did")).unwrap_or(did)),
+        body: tidy(s(rec, "text")),
+        links,
+        score: n(p, "likeCount"),
+        replies: n(p, "replyCount").max(0) as u32,
+        created: when(rec, "createdAt").min(if h.now > 0 { h.now } else { i64::MAX }),
+        // The account's permanent id works in links, so the handle never needs storing.
+        url: format!("https://bsky.app/profile/{did}/post/{key}"),
+        parent: reply("parent").unwrap_or_default(),
+        thread: thread.clone(),
+        ..Doc::default()
+    });
+    Some((id, thread))
+}
+
+/// One app and its recent reviews, gathered by the page from Apple's public feed.
+fn appstore(v: &Value, h: &Hint, out: &mut Sink) -> Known {
+    let app = v.get("appstore")?;
+    let id = format!("app:{}", id_text(app, "id"));
+    let label = |x: &Value, k: &str| x.get(k).map(|y| s(y, "label")).unwrap_or("").to_string();
+    let mut reviews = Vec::new();
+    for x in v.get("entries").and_then(Value::as_array).into_iter().flatten() {
+        let stars: u8 = label(x, "im:rating").parse().unwrap_or(0);
+        if stars == 0 {
+            continue;
+        }
+        let (title, text) = (tidy(&label(x, "title")), tidy(&label(x, "content")));
+        let ends = title.ends_with(['.', '!', '?', '…']);
+        reviews.push(Doc {
+            id: format!("{id}/{}", label(x, "id")),
+            src: "appstore".into(),
+            kind: "comment".into(),
+            community: "App Store".into(),
+            voice: voice(h.salt, "app", &x.get("author").map(|a| label(a, "name")).unwrap_or_default()),
+            body: if title.is_empty() || text.starts_with(&title) { text } else { format!("{title}{}\n{text}", if ends { "" } else { "." }) },
+            stars,
+            score: label(x, "im:voteSum").parse().unwrap_or(0),
+            created: parse_date(&label(x, "updated")).unwrap_or(0),
+            url: s(app, "url").into(),
+            parent: id.clone(),
+            thread: id.clone(),
+            ..Doc::default()
+        });
+    }
+    out.label = "App Store reviews".into();
+    if reviews.is_empty() {
+        return Some((id.clone(), id));
+    }
+    let many = reviews.len();
+    let mean = reviews.iter().map(|r| r.stars as f64).sum::<f64>() / many as f64;
+    out.add(Doc {
+        id: id.clone(),
+        src: "appstore".into(),
+        kind: "post".into(),
+        community: "App Store".into(),
+        title: format!("{}: app reviews", s(app, "name")),
+        body: format!("The {many} most recent reviews give it {mean:.1} out of 5."),
+        replies: many as u32,
+        created: reviews.iter().map(|r| r.created).max().unwrap_or(0),
+        url: s(app, "url").into(),
+        ..Doc::default()
+    });
+    for r in reviews {
+        out.add(r);
+    }
+    Some((id.clone(), id))
 }
 
 fn github(v: &Value, h: &Hint, out: &mut Sink) -> Known {
@@ -1391,6 +1505,52 @@ mod tests {
     }
     fn named(n: &str) -> Hint {
         Hint { name: n.into(), salt: 7, now: 1_700_000_000, ..Hint::default() }
+    }
+
+    #[test]
+    fn bluesky_posts_and_conversations() {
+        let post = |key: &str, reply: &str, text: &str, extra: &str| {
+            format!(
+                r#"{{"uri":"at://did:plc:a/app.bsky.feed.post/{key}","author":{{"did":"did:plc:a","handle":"ann.example"{extra}}},"record":{{"text":"{text}","createdAt":"2023-11-01T10:00:00.000Z"{reply}}},"replyCount":1,"likeCount":4}}"#
+            )
+        };
+        let under = |p: &str| {
+            format!(
+                r#","reply":{{"root":{{"uri":"at://did:plc:a/app.bsky.feed.post/one"}},"parent":{{"uri":"at://did:plc:a/app.bsky.feed.post/{p}"}}}}"#
+            )
+        };
+        let o = run(&format!(r#"{{"posts":[{}],"cursor":"1"}}"#, post("one", "", "Paid by Handshake AI", "")), named("r.json"));
+        assert_eq!((o.docs.len(), o.docs[0].kind.as_str(), o.docs[0].score), (1, "post", 4));
+        assert_eq!(o.docs[0].url, "https://bsky.app/profile/did:plc:a/post/one");
+        assert!(!serde_json::to_string(&o.docs).unwrap().contains("ann.example"));
+        let t = format!(
+            r#"{{"thread":{{"$type":"x","post":{},"replies":[{{"post":{},"replies":[{{"post":{},"replies":[]}}]}}]}}}}"#,
+            post("one", "", "Hi", ""),
+            post("two", &under("one"), "First", ""),
+            post("three", &under("two"), "Second", "")
+        );
+        let o = run(&t, named("r.json"));
+        assert_eq!(o.docs.iter().map(|d| d.parent.as_str()).collect::<Vec<_>>(), ["", "bsky:did:plc:a/one", "bsky:did:plc:a/two"]);
+        assert!(o.docs.iter().all(|d| d.thread == "bsky:did:plc:a/one"));
+        // Someone who asked not to be shown to people without an account.
+        let hidden = post("one", "", "Private-ish", r#","labels":[{"val":"!no-unauthenticated"}]"#);
+        assert_eq!(run(&format!(r#"{{"posts":[{hidden}]}}"#), named("r.json")).docs.len(), 0);
+    }
+
+    #[test]
+    fn app_reviews_sit_under_their_app() {
+        let j = r#"{"appstore":{"id":7,"name":"Handshake","url":"https://apps.apple.com/us/app/id7"},"entries":[
+          {"author":{"name":{"label":"dolli"}},"updated":{"label":"2023-10-22T19:29:29-07:00"},"im:rating":{"label":"1"},"id":{"label":"9"},"title":{"label":"Fake Job Ads"},"content":{"label":"Half of these are scams","attributes":{"type":"text"}},"im:voteSum":{"label":"3"}},
+          {"author":{"name":{"label":"sam"}},"updated":{"label":"2023-10-20T19:29:29-07:00"},"im:rating":{"label":"4"},"id":{"label":"8"},"title":{"label":"Good!"},"content":{"label":"Got an internship"}},
+          {"im:name":{"label":"Handshake"}}]}"#;
+        let o = run(j, named("r.json"));
+        assert_eq!(o.docs.len(), 3);
+        assert_eq!(o.docs[0].title, "Handshake: app reviews");
+        assert_eq!(o.docs[0].body, "The 2 most recent reviews give it 2.5 out of 5.");
+        assert_eq!(o.docs[1].body, "Fake Job Ads.\nHalf of these are scams");
+        assert_eq!(o.docs[2].body, "Good!\nGot an internship");
+        assert_eq!((o.docs[1].stars, o.docs[1].score, o.docs[1].parent.as_str()), (1, 3, "app:7"));
+        assert!(o.docs[0].created == o.docs[1].created && o.docs[1].created > o.docs[2].created);
     }
 
     #[test]

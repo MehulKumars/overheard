@@ -1,5 +1,6 @@
 //! Overheard's engine. Everything here runs on the reader's own machine, inside a browser worker.
 
+pub mod about;
 pub mod analyze;
 pub mod doc;
 pub mod dossier;

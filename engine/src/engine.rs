@@ -1,5 +1,6 @@
 //! The collection itself, and the requests the page can make of it.
 
+use crate::about::{About, Reach};
 use crate::analyze::View;
 use crate::doc::Doc;
 use crate::dossier::{build, export, Options};
@@ -23,6 +24,8 @@ pub struct Engine {
     batch: Vec<u32>,
     ids: HashMap<String, u32>,
     index: Option<Index>,
+    /// What the current search covers, and the words and breadth it was worked out for.
+    reach: Option<(String, String, Reach)>,
     words: Words,
     watcher: Watcher,
     salt: u64,
@@ -66,15 +69,28 @@ impl Engine {
             batch: vec![],
             ids: HashMap::new(),
             index: None,
+            reach: None,
             words: Words::load(),
             watcher: Watcher::default(),
             salt: 0,
         }
     }
 
-    fn view(&mut self, now: i64) -> View<'_> {
+    fn view(&mut self, now: i64, r: &Value) -> View<'_> {
+        if self.index.is_none() {
+            self.reach = None;
+        }
         let ix = &*self.index.get_or_insert_with(|| Index::build(&self.docs, &self.words));
-        View { docs: &self.docs, ix, words: &self.words, now }
+        let want = text_of(r, "reach");
+        let keep: Vec<u32> = r.get("keep").and_then(|k| serde_json::from_value(k.clone()).ok()).unwrap_or_default();
+        let (about, how) = (text_of(r, "about"), format!("{want} {keep:?}"));
+        if self.reach.as_ref().is_none_or(|(a, h, _)| a != about || *h != how) {
+            let batch = &self.batch;
+            let found =
+                Reach::new(about, want, &self.docs, &ix.threads, &self.words, |i| keep.contains(&batch[i]));
+            self.reach = Some((about.into(), how, found));
+        }
+        View { docs: &self.docs, ix, words: &self.words, now, reach: self.reach.as_ref().map(|x| &x.2) }
     }
 
     fn hint(&self, r: &Value) -> Hint {
@@ -89,11 +105,12 @@ impl Engine {
     }
 
     /// Add what an importer found. Newer copies of an item replace older ones in place.
-    fn take(&mut self, sink: Sink, batch: u32) -> Value {
+    fn take(&mut self, sink: Sink, batch: u32, about: &str) -> Value {
+        let about = About::parse(about, &self.words);
         let (mut added, mut updated, mut posts) = (0, 0, Vec::new());
         for d in sink.docs {
-            if d.kind == "post" && d.replies > 0 {
-                posts.push(json!({"id": d.id, "replies": d.replies, "score": d.score, "title": d.title}));
+            if d.kind == "post" {
+                posts.push(json!({"id": d.id, "replies": d.replies, "score": d.score, "title": d.title, "created": d.created, "match": about.level(&d)}));
             }
             match self.ids.get(&d.id) {
                 Some(&i) => {
@@ -176,7 +193,7 @@ impl Engine {
         } else {
             parse::sniff(data, &h, &mut sink)?;
         }
-        Ok(self.take(sink, num_of(r, "batch", 0) as u32))
+        Ok(self.take(sink, num_of(r, "batch", 0) as u32, text_of(r, "about")))
     }
 
     /// Read a dump of any size line by line. Zstandard files are unpacked as they are read.
@@ -282,7 +299,7 @@ impl Engine {
             return Err("That file isn't a list of JSON records, one per line.".into());
         }
         let filtered = lines - bad - passed;
-        let mut v = self.take(sink, num_of(r, "batch", 0) as u32);
+        let mut v = self.take(sink, num_of(r, "batch", 0) as u32, "");
         v["lines"] = json!(lines);
         v["filtered"] = json!(filtered);
         v["damaged"] = json!(bad);
@@ -310,7 +327,7 @@ impl Engine {
                         s.docs.push(d);
                     }
                 }
-                self.take(s, num_of(r, "batch", 0) as u32)
+                self.take(s, num_of(r, "batch", 0) as u32, "")
             }
             "dump" => {
                 let b = num_of(r, "batch", 0) as u32;
@@ -349,7 +366,7 @@ impl Engine {
                 }
                 json!({"removed": n, "batches": hit})
             }
-            "overview" => self.view(now).overview(),
+            "overview" => self.view(now, r).overview(),
             "search" => {
                 let sort = match text_of(r, "sort") {
                     "score" => Sort::Score,
@@ -358,29 +375,30 @@ impl Engine {
                     "discussed" => Sort::Discussed,
                     _ => Sort::Relevance,
                 };
-                self.view(now).search(q, sort, offset, limit)
+                self.view(now, r).search(q, sort, offset, limit)
             }
+            "rows" => self.view(now, r).rows(q, text_of(r, "src"), text_of(r, "sort"), offset, limit),
             "thread" => {
                 let id = text_of(r, "id").to_string();
-                self.view(now).thread(&id, q)
+                self.view(now, r).thread(&id, q)
             }
             "signals" => {
                 let c = CATEGORIES.iter().position(|c| *c == text_of(r, "cat")).map(|c| c as u8);
-                self.view(now).signals(q, c, offset, limit)
+                self.view(now, r).signals(q, c, offset, limit)
             }
-            "themes" => self.view(now).themes(q, &mute, limit),
-            "trends" => self.view(now).trends(q, &list_of(r, "against"), &mute),
-            "compare" => self.view(now).compare(q, &list_of(r, "names")),
-            "links" => self.view(now).links(q, limit),
-            "communities" => self.view(now).communities(q, limit),
+            "themes" => self.view(now, r).themes(q, &mute, limit),
+            "trends" => self.view(now, r).trends(q, &list_of(r, "against"), &mute),
+            "compare" => self.view(now, r).compare(q, &list_of(r, "names")),
+            "links" => self.view(now, r).links(q, limit),
+            "communities" => self.view(now, r).communities(q, limit),
             "dossier" => {
                 let o: Options =
                     serde_json::from_value(r.get("options").cloned().unwrap_or(Value::Null)).unwrap_or_default();
-                build(&self.view(now), &o)
+                build(&self.view(now, r), &o)
             }
             "export" => {
                 return Ok(Reply::Bytes(export(
-                    &self.view(now),
+                    &self.view(now, r),
                     q,
                     text_of(r, "format"),
                     r.get("scrub").and_then(Value::as_bool).unwrap_or(false),
@@ -542,6 +560,37 @@ mod tests {
 
     fn lines(n: usize) -> String {
         (0..n).map(|i| format!("{{\"id\":\"p{i}\",\"title\":\"Post {i} about {}\",\"selftext\":\"text\",\"subreddit\":\"{}\",\"score\":{i},\"created_utc\":{}}}\n", if i % 2 == 0 { "cats" } else { "dogs" }, if i % 5 == 0 { "Pets" } else { "Other" }, 1_700_000_000 + i * 86400)).collect()
+    }
+
+    #[test]
+    fn a_search_shows_what_it_was_about() {
+        let mut e = Engine::new();
+        let j = r#"[{"id":"a","title":"Paid by Handshake AI after 3 weeks","selftext":"Worth it?","subreddit":"WFHJobs","score":5,"created_utc":1700300000},
+          {"id":"b","title":"TLS handshake explained by an AI","selftext":"x","subreddit":"networking","score":900,"created_utc":1700200000},
+          {"id":"c","title":"Weekly jobs thread","selftext":"Post here","subreddit":"jobs","score":50,"created_utc":1600000000},
+          {"id":"c1","body":"Handshake AI is terrible, support never answers","link_id":"t3_c","parent_id":"t3_c","subreddit":"jobs","score":7,"created_utc":1700400000},
+          {"id":"c2","body":"Same here","link_id":"t3_c","parent_id":"t1_c1","subreddit":"jobs","score":1,"created_utc":1700400500},
+          {"id":"c3","body":"I bake bread","link_id":"t3_c","parent_id":"t3_c","subreddit":"jobs","score":1,"created_utc":1700400600}]"#;
+        e.call(&json!({"op": "ingest", "name": "a.json", "batch": 1}), j.as_bytes()).unwrap();
+        let mut rows = |x: Value| {
+            let mut r = json!({"op": "rows", "about": "handshake ai"});
+            r.as_object_mut().unwrap().extend(x.as_object().unwrap().clone());
+            json_of(e.call(&r, b""))
+        };
+        let r = rows(json!({}));
+        assert_eq!((&r["total"], &r["more"], &r["loose"]), (&json!(2), &json!(1), &json!(false)));
+        // Newest first, and a mention inside an old thread is as new as the mention.
+        assert_eq!(r["items"][0]["id"], "reddit:t3_c");
+        assert_eq!(r["items"][0]["at"], "reddit:t1_c1");
+        assert!(r["items"][0]["title"].to_string().contains("Weekly jobs thread"));
+        assert!(r["items"][1]["title"].to_string().contains(r#""m":"match","t":"Handshake AI""#));
+        assert_eq!(rows(json!({"reach": "related"}))["total"], 3);
+        assert_eq!(rows(json!({"q": "signal:complaint"}))["items"][0]["found"], 1);
+        assert_eq!(rows(json!({"src": "youtube"}))["total"], 0);
+        assert_eq!(json_of(e.call(&json!({"op": "overview", "about": "handshake ai"}), b""))["covered"], 3);
+        assert_eq!(json_of(e.call(&json!({"op": "rows"}), b""))["total"], 3);
+        let t = json_of(e.call(&json!({"op": "thread", "id": "reddit:t3_c", "about": "handshake ai"}), b""));
+        assert_eq!(t["items"].as_array().unwrap().iter().map(|x| x["on"].as_bool().unwrap()).collect::<Vec<_>>(), [false, true, true, false]);
     }
 
     #[test]

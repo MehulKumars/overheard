@@ -1,6 +1,6 @@
-// Running collections and importing files. Shared by the Collect view and the start-up code.
+// Fetching posts and opening files.
 import { app, save, saveBatch, loaded } from './state.js';
-import { byId, describe, Plain } from './sources.js';
+import { byId, byPrefix, describe, archiveState, Plain } from './sources.js';
 import { store } from './store.js';
 import { toast, count } from './dom.js';
 
@@ -13,7 +13,7 @@ export const watchRuns = (fn) => { watchers.add(fn); };
 export const running = () => app.runs.some((r) => r.state === 'running');
 
 function begin(label, batch) {
-  const run = { label, state: 'running', say: 'Starting', done: null, added: 0, already: 0, deleted: 0, abort: new AbortController(), batch, project: app.project };
+  const run = { label, source: batch.source, state: 'running', say: 'Starting', done: null, added: 0, already: 0, deleted: 0, abort: new AbortController(), batch, project: app.project };
   app.runs.unshift(run);
   onrun();
   return run;
@@ -41,7 +41,7 @@ async function settle(run, b) {
 /** Run a live source. Whatever arrived before an error or a stop is kept. */
 export async function collect(id, config, { again, ids } = {}) {
   const src = byId[id];
-  const label = again?.label ?? (ids ? 'Saved items, filled in from the Reddit archive' : describe(id, config));
+  const label = again?.label ?? (ids ? 'Your saved items' : describe(id, config));
   const b = batchFor(label, id, ids ? null : config, again?.id);
   const run = begin(label, b);
   let kept = Date.now();
@@ -53,23 +53,25 @@ export async function collect(id, config, { again, ids } = {}) {
     while (!step.done) {
       if (app.project !== run.project) return run;
       const { data, hint, say, done } = step.value;
-      const report = await app.engine.call('ingest', { name: 'reply.json', batch: b.id, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch((e) => { if (/no posts|recognises/.test(e.message)) return { added: 0, already: 0, deleted: 0, posts: [] }; throw e; });
+      const report = await app.engine.call('ingest', { name: 'reply.json', batch: b.id, about: run.project.about, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch((e) => { if (/no posts|recognises/.test(e.message)) return { added: 0, already: 0, deleted: 0, posts: [] }; throw e; });
       run.added += report.added; run.already += report.already; run.deleted += report.deleted; run.say = say ?? run.say; run.done = done ?? null;
-      onrun(); app.head();
+      onrun();
       if (Date.now() - kept > 20000) { kept = Date.now(); await saveBatch(b.id); }
       step = await steps.next(report);
     }
     run.state = 'done';
     run.say = finished(run, again);
+    if (id === 'reddit' && !ids) { const { days } = await archiveState(); if (days > 1) run.note = `The Reddit archive is behind. Its newest post is ${days} days old.`; }
   } catch (e) {
     const stopped = run.abort.signal.aborted;
     run.state = stopped ? 'stopped' : 'failed';
+    run.code = e.code;
     if (!stopped && !(e instanceof Plain) && e.name !== 'EngineError') console.error(e);
     run.say = stopped ? `Stopped. ${keptNote(run)}` : `${e.message} ${keptNote(run)}`.trim();
   }
   run.done = null;
   await settle(run, b);
-  onrun(); app.head();
+  onrun();
   return run;
 }
 
@@ -104,23 +106,44 @@ export async function importFiles(files, { sieve, title, url } = {}) {
       }
       Object.assign(run, { added: r.added, already: r.already, deleted: r.deleted, state: 'done' });
       run.say = [r.label && r.label !== 'Rows of text' ? `${r.label}.` : '', finished(run), r.filtered ? `${count(r.filtered, 'line')} didn't match your filter.` : '', r.stopped ? 'Stopped at the item limit you set.' : '', r.damaged ? `${count(r.damaged, 'line')} couldn't be read.` : ''].filter(Boolean).join(' ');
-      if (r.lookup?.length) { b.lookup = r.lookup; run.lookup = r.lookup; run.say = `${r.label}. ${r.added ? finished(run) : ''} Reddit lists ${count(r.lookup.length, 'saved item')} here by id only, without the text.`; }
+      if (r.lookup?.length) { b.lookup = r.lookup; run.lookup = r.lookup; run.say = `${r.label}. ${r.added ? finished(run) : ''} ${count(r.lookup.length, 'saved item')} came without text.`; }
     } catch (e) {
       run.state = 'failed';
       run.say = e instanceof Error ? e.message : 'That file couldn\'t be read.';
     }
     run.done = null;
     await settle(run, b);
-    onrun(); app.head();
+    onrun();
   }
 }
 
-export async function removeBatch(b) {
-  await app.engine.call('remove', { batch: b.id });
-  await store.dropItems(app.project.id, b.id);
-  app.project.batches = app.project.batches.filter((x) => x.id !== b.id);
-  app.runs = app.runs.filter((r) => r.batch !== b);
-  await save();
+const tried = new Set();
+
+/** Fetch the rest of a conversation when someone opens it. Resolves to true when something new arrived. */
+export async function complete(thread) {
+  const p = app.project;
+  const src = byPrefix[thread.split(':')[0]];
+  const b = p.batches.find((x) => x.source === src?.id && x.recipe);
+  if (!b || tried.has(thread) || (src.id === 'reddit' && !(await archiveState()).up)) return false;
+  tried.add(thread);
+  let added = 0;
+  let changed = 0;
+  try {
+    for await (const { data, hint } of src.open(thread, { signal: AbortSignal.timeout(40000), key: src.id === 'youtube' ? await store.setting('youtube-key') : null })) {
+      if (app.project !== p) return false;
+      const r = await app.engine.call('ingest', { name: 'reply.json', batch: b.id, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch(() => ({ added: 0, already: 0 }));
+      added += r.added;
+      changed += r.added + r.already;
+    }
+  } catch (e) { if (!(e instanceof Plain)) console.warn(e); }
+  if (changed && app.project === p) { b.count += added; await saveBatch(b.id); await save(); }
+  return changed > 0;
+}
+
+/** Fetch whatever is new since each part of this search was last run. */
+export function update() {
+  app.runs = app.runs.filter((r) => r.state === 'running');
+  for (const b of app.project.batches) if (b.recipe && byId[b.source] && !app.runs.some((r) => r.batch === b)) collect(b.source, b.recipe, { again: b });
 }
 
 export async function loadSample() {

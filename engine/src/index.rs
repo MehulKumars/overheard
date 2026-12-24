@@ -244,7 +244,7 @@ pub struct Query {
     not_communities: Vec<String>,
     sources: Vec<String>,
     kinds: Vec<String>,
-    signals: Vec<u8>,
+    pub signals: Vec<u8>,
     pub min_score: Option<i64>,
     max_score: Option<i64>,
     pub after: Option<i64>,

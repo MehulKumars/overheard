@@ -1,7 +1,6 @@
-import { h, fill, toast, count, download, slug } from '../dom.js';
-import { app, go as show, newProject, save as keep } from '../state.js';
-import { openProject, free } from '../projects.js';
-import { importFiles } from '../collect.js';
+import { h, fill, toast, count, download, slug, icon } from '../dom.js';
+import { app } from '../state.js';
+import { openFiles } from '../search.js';
 
 const clock = (t) => { const s = Math.floor(t); const p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 
@@ -13,7 +12,7 @@ export default async function view(el) {
   const grid = h('div.shots');
   const status = h('p', { 'aria-live': 'polite' });
   const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Reading the video' });
-  const save = h('div.row', { hidden: true });
+  const save = h('div.cluster', { hidden: true });
   const file = h('input', { id: 'v-file', type: 'file', accept: 'video/*' });
   const sense = h('input', { id: 'v-sense', type: 'range', min: 4, max: 40, value: 12, 'aria-describedby': 'v-sense-help' });
   const text = h('textarea', { id: 'v-text', rows: 6, value: meta.transcript, placeholder: '0:00 Welcome back\n0:05 Today we\'re looking at…', oninput: (e) => { meta.transcript = e.target.value; } });
@@ -23,10 +22,10 @@ export default async function view(el) {
   const go = h('button.btn', { type: 'submit' }, 'Find the screens');
 
   const draw = () => {
-    fill(grid, shots.map((s) => h('button', { type: 'button', class: s.off ? 'off' : '', 'aria-pressed': String(!s.off), 'aria-label': `Screen at ${clock(s.t)}, ${s.off ? 'left out' : 'kept'}`, onclick: () => { s.off = !s.off; draw(); } }, h('img', { src: s.src, alt: '' }), h('span.small', {}, clock(s.t), s.off ? ' left out' : ''))));
+    fill(grid, shots.map((s) => h('button', { type: 'button', class: s.off ? 'off' : '', 'aria-pressed': String(!s.off), 'aria-label': `Screen at ${clock(s.t)}, ${s.off ? 'left out' : 'kept'}`, onclick: () => { s.off = !s.off; draw(); } }, h('img', { src: s.src, alt: '' }), h('span', {}, clock(s.t), s.off ? ' left out' : ''))));
     const kept = shots.filter((s) => !s.off).length;
     save.hidden = !shots.length;
-    fill(save, h('button.btn', { type: 'button', onclick: () => pack(), disabled: !kept }, `Download notes and ${count(kept, 'screen')}`), h('span.small.soft', {}, 'Click a screen to leave it out.'));
+    fill(save, h('button.btn', { type: 'button', onclick: () => pack(), disabled: !kept }, `Download notes and ${count(kept, 'screen')}`), h('span.soft', {}, 'Click a screen to leave it out.'));
   };
 
   const pack = async () => {
@@ -92,15 +91,17 @@ export default async function view(el) {
     }
   };
 
-  fill(el,
-    h('div.stack', { style: { 'margin-bottom': '2rem' } }, h('p', {}, h('a', { href: '#/' }, 'Back to search')), h('h1', {}, 'Turn a video into notes'), h('p.soft', {}, 'You get a picture each time the screen changes, beside what was being said. The video is read on this computer and never uploaded.')),
-    h('form.stack.wide', { onsubmit: run },
-      h('div.sheet.split', {},
-        h('div.stack', {}, h('div.field', {}, h('label', { for: 'v-file' }, 'Video file'), file, h('small', {}, 'A screen recording, webinar, lecture or call you have the right to use')),
-          h('div.field', {}, h('label', { for: 'v-sense' }, 'How much must change'), sense, h('small', { id: 'v-sense-help' }, 'Left catches small changes in an app. Right suits talking heads and fast cuts.'))),
-        h('div.stack', {}, h('div.field', {}, h('label', { for: 'v-title' }, 'Title'), title), h('div.field', {}, h('label', { for: 'v-url' }, 'Link (optional)'), url, h('small', {}, 'With a YouTube link, each passage points to its moment in the video')))),
-      h('div.sheet.stack', {}, h('div.field', {}, h('label', { for: 'v-text' }, 'Transcript (optional)'), text), h('div.row.apart', {}, h('div.field', {}, h('label', { for: 'v-tfile' }, 'or open an .srt or .vtt file'), tfile),
-        h('button.btn.quiet.slim', { type: 'button', onclick: async () => { if (!meta.transcript.trim()) { toast('Paste a transcript first.'); return; } if (!(await free())) return; openProject(newProject(meta.title || 'Transcript')); await keep(); await importFiles([new File([meta.transcript], meta.title || 'Transcript')], { title: meta.title, url: meta.url }); show('posts'); } }, 'Search this transcript'))),
-      h('div.row', {}, go), status, bar, save, grid));
+  fill(el, h('div.page', {},
+    h('a.crumb', { href: '#/' }, icon('back'), 'Back to search'),
+    h('div', {}, h('h1', {}, 'Turn a video into notes'), h('p.lead', { style: { 'margin-top': '.5rem' } }, 'You get a picture each time the screen changes, beside what was being said. The video is read on this computer and never uploaded.')),
+    h('form', { style: { display: 'grid', gap: '1.25rem' }, onsubmit: run },
+      h('div.more', {},
+        h('div.field.full', {}, h('label', { for: 'v-file' }, 'Video file'), file, h('small', {}, 'A screen recording, webinar, lecture or call you have the right to use')),
+        h('div.field', {}, h('label', { for: 'v-title' }, 'Title'), title),
+        h('div.field', {}, h('label', { for: 'v-url' }, 'Link (optional)'), url),
+        h('div.field.full', {}, h('label', { for: 'v-text' }, 'Transcript (optional)'), text),
+        h('div.field', {}, h('label', { for: 'v-tfile' }, 'or open an .srt or .vtt file'), tfile),
+        h('div.field', {}, h('label', { for: 'v-sense' }, 'How much must change'), sense, h('small', { id: 'v-sense-help' }, 'Left catches small changes. Right suits talking heads.'))),
+      h('div.cluster', {}, go, h('button.btn.plain', { type: 'button', onclick: () => { if (!meta.transcript.trim()) { toast('Paste a transcript first.'); return; } openFiles([new File([meta.transcript], meta.title || 'Transcript')], { title: meta.title, url: meta.url }); } }, 'Read this transcript')), status, bar, save, grid)));
   draw();
 }

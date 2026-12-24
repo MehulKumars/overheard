@@ -17,7 +17,7 @@ export function lines(data) {
 }
 
 function draw({ labels, series, unit }, W) {
-  const H = W < 500 ? 220 : 280, L = 40, R = 12, T = 12, B = 30;
+  const H = W < 500 ? 170 : 200, L = 40, R = 12, T = 12, B = 30;
   const max = nice(Math.max(...series.flatMap((s) => s.values)));
   const x = (i) => L + (labels.length < 2 ? (W - L - R) / 2 : (i * (W - L - R)) / (labels.length - 1));
   const y = (v) => T + (H - T - B) * (1 - v / max);

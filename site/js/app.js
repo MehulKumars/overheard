@@ -1,112 +1,157 @@
-// Start-up and routing.
-import { h, fill, toast } from './dom.js';
-import { app, go, newProject, loaded, loadEngine, itemCount } from './state.js';
+// Start-up, the bar along the top, and moving between screens.
+import { h, fill, toast, icon, download, slug } from './dom.js';
+import { app, ask, go, newProject, loaded, loadEngine, itemCount, narrowed, resetList, save } from './state.js';
 import { store } from './store.js';
-import { openProject } from './projects.js';
-import { buildHead, drawHead, TABS } from './head.js';
+import { openProject, renameProject, deleteProject, exportProject } from './projects.js';
 import { theme } from './views/settings.js';
-import { running, loadSample, watchRuns } from './collect.js';
+import { running, loadSample, update } from './collect.js';
+import { startSearch, refill, form } from './search.js';
+import { filesDialog, watchDrops } from './files.js';
 
-const PAGES = { home: 'Search', add: 'Add more', video: 'Video', settings: 'Settings' };
+const TITLES = { home: 'Search', results: '', report: 'Report', video: 'Video', settings: 'Settings' };
 // Older links and bookmarks.
-const MOVED = { read: 'posts', signals: 'highlights', collect: 'home' };
+const MOVED = { posts: 'results', read: 'results', signals: 'results', highlights: 'results', themes: 'results', trends: 'results', compare: 'results', places: 'results', brief: 'report', collect: 'home', add: 'home' };
 
 const main = document.getElementById('main');
-const head = document.getElementById('head');
+const again = document.getElementById('again');
+const q = document.getElementById('q');
+const tools = document.getElementById('tools');
 const working = document.getElementById('working');
 let turn = 0;
-let last = '';
+let screen = null;
 
 function route() {
-  const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
+  const [path, arg = ''] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   const view = MOVED[path] ?? path;
-  app.view = TABS[view] || PAGES[view] ? view : 'home';
-  app.q = TABS[app.view] ? new URLSearchParams(query).get('q') ?? '' : '';
+  app.view = view in TITLES ? view : 'home';
+  try { app.arg = app.view === 'results' ? decodeURIComponent(arg) : ''; } catch { app.arg = ''; }
 }
 
-app.head = drawHead;
-
-/** Show the current screen. A quiet render swaps in new posts without dimming the page. */
-app.render = async ({ quiet = false } = {}) => {
+app.render = async () => {
   const mine = ++turn;
   const fresh = () => mine === turn;
   route();
-  const results = !!TABS[app.view];
-  head.hidden = !results;
-  document.getElementById('new').hidden = app.view === 'home';
-  drawHead();
-  document.title = `${results ? `${app.project.name}, ${TABS[app.view]}` : PAGES[app.view]} | Overheard`;
-  const moved = last !== app.view;
-  last = app.view;
-  if (!quiet) main.classList.add('busy');
+  document.body.dataset.view = app.view;
+  again.hidden = app.view !== 'results' && app.view !== 'report';
+  document.title = `${TITLES[app.view] || app.project.name} | Overheard`;
+  drawTools();
+  // Already on the results: only the right-hand side changes.
+  if (app.view === 'results' && screen?.project === app.project) { await screen.show(); return; }
+  main.classList.add('busy');
   // Big collections take a few seconds to index the first time. Say so instead of looking stuck.
-  const slow = setTimeout(() => { if (fresh() && !quiet) working.hidden = false; }, 900);
+  const slow = setTimeout(() => { if (fresh()) working.hidden = false; }, 900);
   let stage = h('div');
+  let next = null;
   try {
-    if (results) await loaded();
-    if (results && !(await app.engine.call('overview')).items) fill(stage, nothing());
-    else {
-      // Built out of sight and shown only if nothing newer was asked for, so a slow screen can't cover a later one.
-      const view = await import(`./views/${app.view === 'add' ? 'home' : app.view}.js`);
-      await view.default(stage, fresh);
-    }
+    if (app.view === 'report') await loaded();
+    // Built out of sight and shown only if nothing newer was asked for, so a slow screen can't cover a later one.
+    const view = await import(`./views/${app.view}.js`);
+    next = await view.default(stage, fresh);
   } catch (e) {
     console.error(e);
-    stage = h('div', {}, h('div.empty', {}, h('h2', {}, 'This screen couldn\'t open'), h('p', {}, e.message || 'Something went wrong.'), h('button.btn', { type: 'button', onclick: () => app.render() }, 'Try again')));
+    stage = h('div', {}, h('div.hollow', {}, h('h2', {}, 'This screen couldn\'t open'), h('p', {}, e.message || 'Something went wrong.'), h('button.btn', { type: 'button', onclick: () => { screen = null; app.render(); } }, 'Try again')));
   }
   clearTimeout(slow);
   if (!fresh()) return;
+  screen = next ?? null;
   fill(main, [...stage.childNodes]);
   working.hidden = true;
   main.classList.remove('busy');
-  if (moved) {
-    scrollTo(0, 0);
-    head.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
-    if (app.view === 'home' && matchMedia('(pointer: fine)').matches) document.getElementById('words')?.focus({ preventScroll: true });
-  }
+  scrollTo(0, 0);
+  if (app.view === 'home' && matchMedia('(pointer: fine)').matches) document.getElementById('words')?.focus({ preventScroll: true });
 };
 
-function nothing() {
-  if (running()) return h('div.empty', {}, h('h2', {}, 'Looking…'), h('p', {}, 'The first posts appear here as soon as they arrive.'));
-  return h('div.empty', {}, h('h2', {}, 'Nothing came back'), h('p', {}, app.runs.length ? 'The notes above say why. Try fewer or different words, another platform, or a longer period.' : 'This search is empty.'), h('button.btn', { type: 'button', onclick: () => go('home') }, 'Change the search'));
+/** Something about the current search changed, such as its name or how much it holds. */
+app.changed = () => { if (document.activeElement !== q) q.value = app.project.about || app.project.name; drawTools(); };
+
+function drawTools() {
+  const here = app.view === 'results' || app.view === 'report';
+  if (document.activeElement !== q) q.value = app.project?.about || app.project?.name || '';
+  const items = [];
+  if (here && itemCount(app.project)) items.push(menu('Export', h('span', {}, 'Export'), downloads));
+  if (here) items.push(menu('More', icon('more'), more));
+  items.push(h('a.round', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')));
+  // Redrawing would close a menu someone has open.
+  if (!tools.querySelector('details[open]')) fill(tools, items);
 }
 
-// While posts are arriving, refresh the list, but never under someone who has started reading.
-let refreshed = 0;
-let wasRunning = false;
-watchRuns(() => {
-  const busy = running();
-  const finished = wasRunning && !busy;
-  wasRunning = busy;
-  if (!TABS[app.view]) return;
-  const reading = scrollY > 300 || main.querySelector('.replies:not([hidden])') || document.querySelector('dialog[open]') || main.contains(document.activeElement);
-  const empty = main.querySelector('.empty');
-  if (finished) {
-    refreshed = Date.now();
-    if (!reading || empty) app.render({ quiet: true });
-    else toast(`Finished: ${itemCount(app.project).toLocaleString('en')} posts and replies.`, { label: 'Refresh', run: () => app.render() });
-  } else if (!reading && Date.now() - refreshed > (empty ? 700 : 4000) && app.runs.some((r) => r.added)) { refreshed = Date.now(); app.render({ quiet: true }); }
+const downloads = () => {
+  const get = (format, type) => async () => {
+    if (running()) toast('Still searching, so this is only what has arrived so far.');
+    await loaded();
+    const bytes = await ask('export', { q: narrowed(), format, scrub: false });
+    download(`${slug(app.project.name)}.${format}`, new Blob([bytes], { type }));
+  };
+  return [['Report with sources', () => go('report')], ['Conversations with replies (.md)', get('md', 'text/markdown')], ['Spreadsheet (.csv)', get('csv', 'text/csv')], ['Data (.json)', get('json', 'application/json')]];
+};
+
+const more = () => [
+  app.project.batches.some((b) => b.recipe) && !running() ? ['Check for new posts', () => { go('results'); update(); }] : null,
+  app.project.form && !app.project.form.whole ? ['Change platforms or dates', () => { refill(app.project.form); go('home'); }] : null,
+  // Phones have no room for a separate Export button.
+  ...(matchMedia('(max-width: 56rem)').matches && itemCount(app.project) ? downloads().map(([t, run]) => [/^Report/.test(t) ? t : `Export ${t[0].toLowerCase()}${t.slice(1)}`, run]) : []),
+  ['Add files', () => filesDialog(true)],
+  ['Rename', renameProject],
+  ['Save a backup', exportProject],
+  ['Delete', async () => { if (await deleteProject()) { screen = null; go('home'); } }],
+].filter(Boolean);
+
+/** A button that opens a short list of actions. */
+function menu(label, face, items) {
+  const list = h('div.menu-list');
+  const d = h('details.menu', { class: `i-${label.toLowerCase()}`, ontoggle: () => { if (d.open) fill(list, items().map(([t, run]) => h('button', { type: 'button', onclick: () => { d.open = false; run(); } }, t))); } }, h('summary', { 'aria-label': label, title: label, class: label === 'More' ? 'round' : '' }, face, label === 'More' ? null : icon('down')), list);
+  d.addEventListener('keydown', (e) => { if (e.key === 'Escape') { d.open = false; d.firstChild.focus(); } });
+  return d;
+}
+document.addEventListener('click', (e) => { for (const d of document.querySelectorAll('.menu[open]')) if (!d.contains(e.target)) d.open = false; });
+
+again.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = q.value.trim();
+  if (!text) return;
+  q.blur();
+  refill({ ...app.project.form, words: text });
+  // Subreddits, videos and repositories chosen for the last search rarely suit a different one.
+  if (text !== app.project.about) Object.assign(form, { subs: '', repo: '', videos: '' });
+  startSearch(text);
 });
 
 addEventListener('hashchange', () => app.render());
-addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.querySelector('dialog[open]')) { const box = document.getElementById(head.hidden ? 'words' : 'filter'); if (box) { e.preventDefault(); box.focus(); box.select(); } } });
+addEventListener('keydown', (e) => {
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.querySelector('dialog[open]')) {
+    const box = document.getElementById(again.hidden ? 'words' : 'q');
+    if (box) { e.preventDefault(); box.focus(); box.select(); }
+  }
+});
 addEventListener('beforeunload', (e) => { if (running()) e.preventDefault(); });
+
+/** The front page hands its search box over like this, so a link from elsewhere can't start a search. */
+function handedOver() {
+  try { const w = sessionStorage.getItem('overheard-go'); sessionStorage.removeItem('overheard-go'); return w; } catch { return null; }
+}
 
 async function start() {
   theme.apply(theme.get());
   app.engine.onrestart = loadEngine;
-  buildHead(head);
+  watchDrops(() => app.view === 'results');
   let all = [];
   try { all = await store.projects(); } catch { toast('This browser won\'t let Overheard save anything (private window?). It works, but your searches disappear when you close the tab.'); }
   let want = null;
   try { want = localStorage.getItem('overheard-project'); } catch { /* private window */ }
   openProject(all.find((p) => p.id === want) ?? newProject('Untitled'));
-  if (location.hash.startsWith('#/sample')) {
-    if (!app.project.batches.some((b) => b.source === 'sample')) { openProject(newProject('Sample: notes apps')); await loadSample(); }
-    history.replaceState(null, '', '#/posts');
-  } else if (/^#\/(\w+)/.test(location.hash)) { route(); if (TABS[app.view] && !itemCount(app.project)) history.replaceState(null, '', '#/'); }
-  await app.render();
+  // Searches from before this version were kept under their words but didn't record what they were about.
+  if (app.project.about == null) app.project.about = '';
+  const words = handedOver();
+  if (words) { history.replaceState(null, '', '#/'); route(); await startSearch(words); } else {
+    if (location.hash.startsWith('#/sample')) {
+      if (!app.project.batches.some((b) => b.source === 'sample')) { openProject(newProject('Example: notes apps')); resetList(); await loadSample(); await save(); }
+      history.replaceState(null, '', '#/results');
+    }
+    route();
+    if ((app.view === 'results' || app.view === 'report') && !itemCount(app.project)) history.replaceState(null, '', '#/');
+    await app.render();
+  }
   navigator.locks?.request('overheard', { ifAvailable: true }, (lock) => { if (lock) return new Promise(() => {}); toast('Overheard is open in another tab. Use one at a time, or changes can overwrite each other.'); return null; });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('../sw.js').catch(() => {});
 }
-start().catch((e) => { console.error(e); main.classList.remove('busy'); fill(main, h('div.empty', {}, h('h2', {}, 'Overheard couldn\'t start'), h('p', {}, e.message), h('button.btn', { type: 'button', onclick: () => location.reload() }, 'Reload'))); });
+start().catch((e) => { console.error(e); main.classList.remove('busy'); fill(main, h('div.hollow', {}, h('h2', {}, 'Overheard couldn\'t start'), h('p', {}, e.message), h('button.btn', { type: 'button', onclick: () => location.reload() }, 'Reload'))); });
