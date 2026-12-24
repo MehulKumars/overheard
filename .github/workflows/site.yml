@@ -50,12 +50,17 @@ jobs:
   open-it:
     needs: publish
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm install && npx playwright install --with-deps chromium
+      - run: npm install && npx playwright install --with-deps ${{ matrix.browser }}
       - run: sleep 20 && node scripts/smoke.mjs
         env:
           SITE: ${{ needs.publish.outputs.url }}
+          BROWSER: ${{ matrix.browser }}
