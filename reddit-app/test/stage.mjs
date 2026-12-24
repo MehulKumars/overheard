@@ -19,7 +19,7 @@ const bridge = (mode, url) => ({ signedRequestContext: `${b64({ alg: 'none' })}.
 // The tightest frame Reddit could reasonably use: no workers, no form submission, nothing from elsewhere.
 const TIGHT = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; form-action 'none'";
 
-let loads = 0;
+const freePort = () => new Promise((ok) => { const x = http.createServer().listen(0, () => { const { port } = x.address(); x.close(() => ok(port)); }); });
 const up = new Set();
 export const closeAll = () => { for (const close of up) close(); };
 export async function stage({ delay = 0, port = 0, tight = false } = {}) {
@@ -28,7 +28,7 @@ export async function stage({ delay = 0, port = 0, tight = false } = {}) {
   globalThis.devvit = { config: reddit.config };
   // The server listens as soon as it's loaded, so load a fresh copy for each stage.
   const server = path.join(here, 'dist', 'server', 'server.js');
-  const inner = 41000 + ((process.pid + loads++ * 7) % 9000);
+  const inner = await freePort();
   process.env.WEBBIT_PORT = String(inner);
   delete require.cache[server];
   let running;
