@@ -1,5 +1,5 @@
 // Lets the app open without a connection. Always asks the network first, so updates arrive at once.
-const CACHE = 'overheard-4';
+const CACHE = 'overheard-5';
 const FILES = ['./app/', './css/style.css', './engine.wasm', './icon.svg', './data/sample.jsonl', './fonts/hanken-grotesk-latin-wght-normal.woff2',
   ...['app', 'charts', 'collect', 'common', 'dom', 'engine', 'engine-core', 'engine-worker', 'files', 'host', 'projects', 'search', 'sources', 'state', 'store', 'subreddits'].map((f) => `./js/${f}.js`),
   ...['home', 'overview', 'reader', 'report', 'results', 'settings', 'video'].map((f) => `./js/views/${f}.js`)];
@@ -12,7 +12,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     try {
       const res = await fetch(request);
-      if (res.ok) { const c = await caches.open(CACHE); await c.put(request, res.clone()); }
+      // Videos are fetched in pieces, which can't be kept and aren't needed offline.
+      if (res.status === 200 && request.destination !== 'video') { const c = await caches.open(CACHE); await c.put(request, res.clone()); }
       return res;
     } catch (err) {
       const hit = await caches.match(request, { ignoreSearch: true });

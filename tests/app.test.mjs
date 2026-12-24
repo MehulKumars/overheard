@@ -34,7 +34,18 @@ const start = async (page, hash = '#/') => { await page.goto(`${site.url}/app/${
 const only = async (page, ...names) => { while (await page.locator('.ask > .platforms input:checked').count()) await page.locator('.ask > .platforms input:checked').first().uncheck(); for (const n of names) await page.locator('.ask > .platforms label', { hasText: n }).locator('input').check(); };
 /** Name a subreddit by hand, once the lookup has finished. */
 const addSub = async (page, name) => { await page.click('.subs button:has-text("Add one")'); await page.fill('.subs input[type=text]', name); await page.press('.subs input[type=text]', 'Enter'); };
-const settled = async (page) => { await page.waitForSelector('.results'); await page.waitForFunction(() => !document.querySelector('.going'), null, { timeout: 40000 }); await page.waitForTimeout(250); };
+/** The last posts are drawn just after the search ends. Wait until nothing on screen has changed for a while, however slow this computer is. */
+const settled = async (page) => {
+  await page.waitForSelector('.results');
+  await page.waitForFunction(() => !document.querySelector('.going'), null, { timeout: 60000 });
+  let last = null;
+  for (let since = Date.now(), end = since + 45000; ;) {
+    const seen = await page.locator('.results').innerText().catch(() => null);
+    if (seen !== last) { last = seen; since = Date.now(); } else if (seen !== null && Date.now() - since > 500) return;
+    assert.ok(Date.now() < end, 'the results never settled');
+    await page.waitForTimeout(50);
+  }
+};
 const search = async (page, words) => { if (words != null) await page.fill('#words', words); await page.click('.searchbox button'); await settled(page); };
 const rows = (page) => page.locator('.rows a').evaluateAll((all) => all.map((a) => a.innerText.replace(/\s*\n+\s*/g, ' | ')));
 const total = async (page) => Number(/\(([\d,]+)\)/.exec(await page.locator('.narrow option').first().textContent())[1].replaceAll(',', ''));

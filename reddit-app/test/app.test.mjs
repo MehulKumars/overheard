@@ -25,12 +25,23 @@ async function open(options = {}, { expect = [], setup } = {}) {
   // Reddit's script loads two helpers of its own. Nothing else may leave the page.
   const outside = [];
   await context.route((u) => u.origin !== s.url, (r) => { outside.push(r.request().url()); return r.fulfill({ contentType: 'text/javascript', body: '' }); });
+  page.setDefaultTimeout(60000);
   await page.goto(`${s.url}/full`);
   const f = page.frameLocator('iframe');
   await f.locator('#words').waitFor();
-  const settled = async () => { await f.locator('.results').waitFor(); await f.locator('.going').waitFor({ state: 'detached', timeout: 60000 }); await page.waitForTimeout(300); };
+  // The last posts are drawn just after the search ends. Wait until nothing on screen has changed for a while, however slow this computer is.
+  const still = async (what, quiet = 700) => {
+    let last = null;
+    for (let since = Date.now(), end = since + 45000; ;) {
+      const seen = await f.locator(what).first().innerText().catch(() => null);
+      if (seen !== last) { last = seen; since = Date.now(); } else if (seen !== null && Date.now() - since > quiet) return;
+      assert.ok(Date.now() < end, `${what} never settled`);
+      await page.waitForTimeout(60);
+    }
+  };
+  const settled = async () => { await f.locator('.results').waitFor(); await f.locator('.going').waitFor({ state: 'detached', timeout: 60000 }); await still('.results'); };
   const titles = () => f.locator('.rows a .title').allInnerTexts();
-  return { ...s, page, f, settled, titles, done: async () => { assert.deepEqual(problems, []); assert.deepEqual(outside.filter((u) => !u.startsWith('https://webview.devvit.net/')), []); await context.close(); s.close(); } };
+  return { ...s, page, f, still, settled, titles, done: async () => { assert.deepEqual(problems, []); assert.deepEqual(outside.filter((u) => !u.startsWith('https://webview.devvit.net/')), []); await context.close(); s.close(); } };
 }
 const count = async (f) => Number(/([\d,]+) conversations?/.exec(await f.locator('.overview .lead').innerText())[1].replaceAll(',', ''));
 
@@ -96,11 +107,12 @@ test('typing a topic finds its subreddits, then live posts, newest first', async
   await f.locator('#filter').fill('megathread');
   await f.locator('.rows a', { hasText: 'megathread' }).click();
   // The search brings the first 500 replies. Opening the conversation brings the rest.
-  await f.locator('.replies-head h2', { hasText: '1,300 replies' }).waitFor({ timeout: 30000 });
+  await f.locator('.replies-head h2', { hasText: '1,300 replies' }).waitFor();
   assert.ok(await f.locator('.tree .kids .kids .kids .kids .kids .reply').count() > 0, 'replies to replies, deep down');
   assert.ok(w.big);
   await f.locator('a:has-text("Open on Reddit")').click();
-  const sent = await page.evaluate(() => window.sent.find((x) => x.navigateToUrl)?.navigateToUrl.url);
+  // The frame posts a message to the page around it, which arrives a moment later.
+  const sent = await page.waitForFunction(() => window.sent.find((x) => x.navigateToUrl)?.navigateToUrl.url).then((x) => x.jsonValue());
   assert.match(sent, /^https:\/\/www\.reddit\.com\/r\/WFHJobs\/comments\//, 'links open through Reddit');
   await done();
 });
@@ -135,7 +147,6 @@ test('a whole subreddit: every post in the period and every reply', async () => 
   assert.equal(await f.locator('.trouble').count(), 0);
   await f.locator('.rows a').first().click();
   await f.locator('.reply', { hasText: 'What switches?' }).waitFor();
-  await page.waitForTimeout(100);
   await done();
 });
 
@@ -204,12 +215,13 @@ test('when Reddit is busy it waits and carries on', async () => {
 });
 
 test('nothing anyone wrote is stored, and a past search is read again', async () => {
-  const { page, f, settled, titles, w, done } = await open();
+  const { page, f, still, settled, titles, w, done } = await open();
   await f.locator('#words').fill('handshake ai');
   await f.locator('#words').press('Enter');
   await settled();
   await f.locator('.rows a', { hasText: 'Handshake AI:' }).first().click();
   await f.locator('.reader header .tool:has-text("Keep")').click();
+  await f.locator('.reader header .tool:has-text("Kept")').waitFor();
   const text = await f.locator('.reader h1').innerText();
   const stored = await f.locator('body').evaluate(async () => ({ local: JSON.stringify({ ...localStorage }), session: JSON.stringify({ ...sessionStorage }), db: (await indexedDB.databases()).length, caches: (await caches.keys()).length }));
   assert.ok(stored.local.includes('handshake ai'), 'the search is');
@@ -228,7 +240,7 @@ test('nothing anyone wrote is stored, and a past search is read again', async ()
   await f.locator('.menu-list button').first().waitFor();
   assert.deepEqual(await f.locator('.menu-list button').allInnerTexts(), ['Report with sources']);
   await f.locator('.menu-list button').first().click();
-  await f.locator('.kept').waitFor();
+  await still('.kept');
   assert.ok((await f.locator('.kept').innerText()).length > 20, 'the kept quote was read afresh');
   await f.locator('.apart button:has-text("Copy")').click();
   await f.locator('#toast:has-text("Copied")').waitFor();
@@ -252,7 +264,7 @@ test('it works in the strictest frame: no workers, no form submission', async ()
 });
 
 test('it fits a phone', async () => {
-  const { page, f, settled, done } = await open();
+  const { page, f, still, settled, done } = await open();
   await page.setViewportSize({ width: 360, height: 720 });
   await f.locator('#words').fill('handshake ai');
   await f.locator('#words').press('Enter');
@@ -260,7 +272,7 @@ test('it fits a phone', async () => {
   const wide = () => f.locator('body').evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(await wide() <= 0);
   await f.locator('.switcher a:has-text("Overview")').click();
-  await f.locator('.overview h1').waitFor();
+  await still('.overview');
   assert.ok(await wide() <= 0);
   await done();
 });

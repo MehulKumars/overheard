@@ -17,7 +17,24 @@ These dates come from [redditapis.com](https://www.redditapis.com/blogs/reddit-d
 
 **Does using your own account make scraping allowed?** No. [Reddit's User Agreement](https://ag.ny.gov/sites/default/files/social-media-policy-report/2026-q1q2-reddit-inc-policy-1.pdf) (effective 1 July 2026) says users may not "access, search, or collect data from the Services by any means (automated or otherwise) except as permitted in these Terms", and that "scraping the Services without Reddit's prior written consent is prohibited". Creating an account is how you agree to that. In [Meta v. Bright Data](https://techcrunch.com/2024/01/24/court-rules-in-favor-of-a-web-scraper-bright-data-which-meta-had-used-and-then-sued) (2024), a US court found that Meta's terms didn't cover scraping public pages while logged out, which is a reason to think logging in makes the position weaker.
 
-So Overheard has no Reddit login and never uses your Reddit session. What it does use:
+### Inside Reddit
+
+Reddit's own platform for apps, [Devvit](https://developers.reddit.com/docs), can still search Reddit and read posts and comments live. That's what the [Reddit version of Overheard](../reddit-app/README.md) uses. The facts here come from [Reddit's documentation on GitHub](https://github.com/reddit/devvit-docs), last changed on 22 December 2026. We couldn't open Reddit's Developer Terms, so read [those](https://www.redditinc.com/policies/developer-terms) before you publish an app.
+
+| Reddit's rule for apps | What Overheard does |
+| --- | --- |
+| Use only the data the app needs | Reads posts and comments, never profiles. Usernames become codes on the server. |
+| Never profile or track people | Counts people and never lists them |
+| Remove what's deleted on Reddit | Stores no posts. Opening an old search reads Reddit again. |
+| Never sell or pass on data, or train AI with it | No outside connections, and no bulk export. A report is a summary with short quotes and links. |
+| Don't send people to a version outside Reddit | Nothing in the app mentions the website |
+| Get the app reviewed before others use it | You can run your own copy in a private test subreddit without a review |
+
+Reddit lists only a subreddit's newest 1,000 posts, and its search covers posts rather than comments.
+
+### On this website
+
+The website has no Reddit login and never uses your Reddit session. What it does use:
 
 - **Your account export.** Reddit gives you a copy of your own data on request. Only your posts, comments and saved items are read.
 - **Pages you save by hand** with your browser's Save command. The clause above is broad, so whether Reddit is happy with this is a judgement call that's yours to make.

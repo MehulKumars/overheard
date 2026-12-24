@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overheard: see what people really say about something</title>
 <meta name="description" content="Search Reddit, YouTube, Bluesky, Hacker News, app reviews and more in one place, and read the conversations. Free, open source, and runs in your browser.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#17181a" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://mehulkumars.github.io/overheard/">
@@ -25,7 +25,7 @@
 <body class="front">
 <header class="top">
   <a class="brand" href="./"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 9 L60 5 L58 57 L3 60 Z" fill="#ffe83d"/><path d="M13 36c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10zm22 0c0-10 5-17 15-21l2 4c-6 3-8 6-8 10 5 0 8 3 8 8 0 5-4 9-9 9-5 0-8-4-8-10z" fill="#17181a"/></svg><span>Overheard</span></a>
-  <nav aria-label="Page"><a href="app/">Open the app</a><a href="https://github.com/MehulKumars/overheard">GitHub</a></nav>
+  <nav aria-label="Page"><a href="app/">Open the app</a><a href="#reddit">Live Reddit</a><a href="https://github.com/MehulKumars/overheard">GitHub</a></nav>
 </header>
 <main>
 <section class="hero wrap">
@@ -57,7 +57,7 @@
   <h2>Where it looks</h2>
   <div class="scroll"><table>
     <tbody>
-      <tr><td>Reddit</td><td>Posts and full comment threads, from <a href="https://github.com/ArthurHeitmann/arctic_shift">Arctic Shift</a>, a volunteer archive. It stopped receiving new posts on 17 December 2026 and often doesn't answer. When that happens you get a link to the same search on Reddit. Threads you save yourself always open.</td></tr>
+      <tr><td>Reddit</td><td>Live posts and replies in <a href="#reddit">the version that runs inside Reddit</a>. This website reads <a href="https://github.com/ArthurHeitmann/arctic_shift">Arctic Shift</a>, a volunteer archive that stopped receiving new posts on 17 December 2026 and often doesn't answer. Threads you save yourself always open.</td></tr>
       <tr><td>YouTube</td><td>Videos and their comments, with a free key of your own. YouTube's rules forbid statistics from this data, so it isn't counted, and it's deleted after 30 days.</td></tr>
       <tr><td>Bluesky</td><td>Public posts and replies. People who ask not to be shown outside Bluesky aren't.</td></tr>
       <tr><td>App Store</td><td>The newest reviews of an app with that name.</td></tr>
@@ -70,11 +70,22 @@
   </table></div>
 </section>
 
-<section class="part wrap" id="login">
-  <h2>Why can't I log in with Reddit?</h2>
+<section class="part wrap" id="reddit">
+  <h2>Reddit, live</h2>
   <div class="prose">
-    <p>Reddit has closed that door. It stopped accepting requests for API access on 31 October 2026, and the access that remains is due to end in March 2027.</p>
-    <p>Some tools use your logged-in session to scrape instead. <a href="https://ag.ny.gov/sites/default/files/social-media-policy-report/2026-q1q2-reddit-inc-policy-1.pdf">Reddit's User Agreement</a> forbids scraping without its written consent, and your account is what's at risk. Overheard doesn't do that.</p>
+    <p>A website can only read Reddit through an outside archive. So there's a second Overheard that runs inside Reddit, on Reddit's own platform for apps. It searches all of Reddit or the subreddits you pick, newest first, and brings the replies to every post it finds. It's free, needs no API key, and keeps nothing anyone wrote.</p>
+  </div>
+  <figure class="shot film"><video controls muted playsinline preload="none" poster="img/reddit-still.webp" width="1920" height="1200" aria-label="Overheard inside Reddit: typing a name, seeing which subreddits it found, searching, and opening a conversation with its replies."><source src="img/reddit.mp4" type="video/mp4"></video><figcaption>The Reddit version, showing the same invented posts. No sound.</figcaption></figure>
+  <div class="prose">
+    <p>You run your own copy, in a private subreddit that Reddit makes for you:</p>
+    <ol>
+      <li><a href="https://github.com/MehulKumars/overheard/archive/refs/heads/main.zip">Download Overheard</a> and unzip it. You also need <a href="https://nodejs.org">Node.js</a> 24.</li>
+      <li>In the <code>reddit-app</code> folder, double-click <code>start.cmd</code>. On a Mac or Linux, run <code>node start.mjs</code>.</li>
+      <li>Sign in to Reddit when your browser opens, and give the app a name.</li>
+    </ol>
+    <p>It's new. We've tested it with Reddit's own library and an imitation of Reddit, and not yet on Reddit itself. The <a href="https://github.com/MehulKumars/overheard/tree/main/reddit-app#running-your-own-copy">guide</a> says more, including what Reddit limits.</p>
+    <h3>Why can't I log in with Reddit here?</h3>
+    <p>Reddit stopped accepting requests for API access on 31 October 2026, and the access that remains is due to end in March 2027. Some tools use your logged-in session to scrape instead. <a href="https://ag.ny.gov/sites/default/files/social-media-policy-report/2026-q1q2-reddit-inc-policy-1.pdf">Reddit's User Agreement</a> forbids that without its written consent, and your account is what's at risk. Overheard doesn't do it.</p>
   </div>
 </section>
 </main>

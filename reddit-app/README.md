@@ -44,6 +44,8 @@ Something wrong, or an idea? Comment on the Overheard post.
 
 This is the version of [Overheard](../README.md) that runs inside Reddit, on Reddit's own platform for apps ([Devvit](https://developers.reddit.com/docs)). It uses the same screens and the same WebAssembly engine as the website. It needs no API key, and Reddit hosts it for free.
 
+It's new: tested with Reddit's real library and an imitation of Reddit, and not yet on Reddit itself. If something doesn't work, [say what the window or the page showed](https://github.com/MehulKumars/overheard/issues).
+
 **On Windows:** [download Overheard](https://github.com/MehulKumars/overheard/archive/refs/heads/main.zip), unzip it, open the `reddit-app` folder and double-click `start.cmd`. **Anywhere else:** `node start.mjs` in this folder. You need [Node.js](https://nodejs.org) 24.
 
 The first time, your browser opens so you can sign in to Reddit and name the app. Reddit then makes a private test subreddit for you, with the Overheard post in it. Only you can see it. Open the address the window shows, and that's it: the app stays there after you close the window.
@@ -57,4 +59,4 @@ To let other people use it, run `npm run publish-app`. Reddit reviews every app 
 | `build.mjs` | Puts them together with `../site` |
 | `test/fake-reddit.mjs` | An imitation of Reddit, for testing without it |
 
-`npm test` runs the built app in a browser on top of Reddit's real library and the imitation. `npm run try` opens the same thing for you to click around in.
+`npm test` runs the built app in a browser on top of Reddit's real library and the imitation. `npm run try` opens the same thing for you to click around in, and `node test/film.mjs` films it for the front page.

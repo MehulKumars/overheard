@@ -28,7 +28,7 @@ export async function overview(el, fresh, narrow) {
 
   fill(el, h('div.overview', {},
     h('header', {}, h('h1', {}, p.name),
-      h('p.lead', {}, `${count(rows.total, 'conversation')}${facts.voices ? ` involving ${count(facts.voices, 'person', 'people')}` : ''}${range ? `, ${range}` : ''}.`)),
+      h('p.lead', {}, !rows.total && busy ? 'Looking…' : `${count(rows.total, 'conversation')}${facts.voices ? ` involving ${count(facts.voices, 'person', 'people')}` : ''}${range ? `, ${range}` : ''}.`)),
     top.length ? h('section', {}, h('h2', {}, 'What people say'), h('ul.saying', {}, top.map((s, i) => {
       const quote = quotes[i].quotes?.items[0];
       return h('li', {}, h('button', { type: 'button', onclick: () => narrow({ cat: s.cat }) },

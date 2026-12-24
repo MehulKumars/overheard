@@ -22,10 +22,11 @@ Prices for the tools linked to Adlicio come from [its comparison](https://tryadl
 
 **What it does differently**
 
+- Reads live Reddit from [inside Reddit](../reddit-app/README.md), where that's still allowed, so it needs no API contract
 - Runs entirely on your machine, including archive dumps far larger than memory
 - Marks workarounds as their own category. People who built a fix are the clearest sign of an unmet need.
 - Counts people rather than posts everywhere
 - Shows the exact phrase behind every label
 - Keeps planted instructions out of what you give to an AI
 
-**Choose something else when** you need alerts for new posts (F5Bot, Syften), today's Reddit posts, X, TikTok or LinkedIn, or a tool that finds customers and drafts replies.
+**Choose something else when** you need alerts for new posts (F5Bot, Syften), X, TikTok or LinkedIn, or a tool that finds customers and drafts replies.

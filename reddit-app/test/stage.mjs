@@ -22,8 +22,7 @@ const TIGHT = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-s
 const freePort = () => new Promise((ok) => { const x = http.createServer().listen(0, () => { const { port } = x.address(); x.close(() => ok(port)); }); });
 const up = new Set();
 export const closeAll = () => { for (const close of up) close(); };
-export async function stage({ delay = 0, port = 0, tight = false } = {}) {
-  const w = world();
+export async function stage({ delay = 0, port = 0, tight = false, w = world() } = {}) {
   const reddit = plugins(w, { delay });
   globalThis.devvit = { config: reddit.config };
   // The server listens as soon as it's loaded, so load a fresh copy for each stage.

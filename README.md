@@ -6,6 +6,10 @@ One search across Reddit, YouTube, Bluesky, Hacker News, App Store reviews, Lemm
 
 **For live Reddit, there's a second version that runs inside Reddit itself**, on Reddit's own platform for apps: the newest posts from all of Reddit or the subreddits you pick, and every reply under them. No API key. [How to start it](reddit-app/README.md#running-your-own-copy).
 
+![Typing a name, choosing from the subreddits it found, and opening a conversation with its replies](site/img/reddit.webp)
+
+*The Reddit version, with invented posts.*
+
 **[Open Overheard](https://mehulkumars.github.io/overheard/app/)** or **[look at an example](https://mehulkumars.github.io/overheard/app/#/sample)**
 
 ![A list of posts on the left, and on the right one conversation with its replies nested below](site/img/app.webp)
@@ -59,6 +63,8 @@ Tests:
 npm install && npx playwright install chromium
 npm test                      # engine, app in a real browser, command line
 npm run live                  # asks the real services, so it needs a network
+
+cd reddit-app && npm install && npm test    # the version inside Reddit, on an imitation of Reddit
 ```
 
 ## Command line
@@ -68,11 +74,12 @@ npm run live                  # asks the real services, so it needs a network
 ## How it's put together
 
 ```
-engine/    Rust. Importers, search index, analysis, reports. No browser code.
-site/      The front page, and the app in site/app. Plain JavaScript modules, no framework.
-cli/       Python command-line tool.
-tests/     Browser tests with every outside service faked, and command-line tests.
-docs/      Where the data comes from, what the rules are, and what else exists.
+engine/     Rust. Importers, search index, analysis, reports. No browser code.
+site/       The front page, and the app in site/app. Plain JavaScript modules, no framework.
+reddit-app/ The version that runs inside Reddit. Uses the engine and most of the site.
+cli/        Python command-line tool.
+tests/      Browser tests with every outside service faked, and command-line tests.
+docs/       Where the data comes from, what the rules are, and what else exists.
 ```
 
 The page talks to the engine through three WebAssembly functions and JSON, so there's no generated glue code. In our test, fifty thousand posts loaded and indexed in about two and a half seconds, and searches after that took milliseconds. Large archives are read in pieces and never loaded whole.
