@@ -192,10 +192,20 @@ export const obvious = (found) => found.filter((s) => s.own).slice(0, 3);
 
 const REDDIT = {
   id: 'reddit', name: 'Reddit', about: 'Posts and comments, from the independent Arctic Shift archive.',
-  link: (c) => (list(c.subs).length ? url(`https://www.reddit.com/r/${cleanSub(list(c.subs)[0])}/${names(c.words).length ? 'search/' : 'new/'}`, names(c.words).length ? { q: c.words, restrict_sr: 1, sort: 'new' } : {}) : url('https://www.reddit.com/search/', { q: names(c.words).map((n) => `"${n}"`).join(' OR '), sort: 'new' })),
+  link: (c) => REDDIT.links(c)[0].href,
+  /** Where to read the same thing on Reddit itself: each chosen subreddit, or a search of everything. */
+  links(c) {
+    const looked = names(c.words);
+    const subs = list(c.subs).map(cleanSub).filter(Boolean);
+    if (!subs.length) return [{ text: 'Search on Reddit', href: url('https://www.reddit.com/search/', { q: looked.map((n) => `"${n}"`).join(' OR '), sort: 'new' }) }];
+    return subs.slice(0, 4).map((s) => {
+      const whole = !looked.length || looked.some((n) => glue(s).includes(glue(n)));
+      return { text: `Open r/${s}`, href: url(`https://www.reddit.com/r/${s}/${whole ? 'new/' : 'search/'}`, whole ? {} : { q: c.words, restrict_sr: 1, sort: 'new' }) };
+    });
+  },
   async *run(c, x) {
     x.say('Checking the archive');
-    if (!(await archiveState()).up) throw new Plain('Reddit posts are missing, because the archive this reads them from isn\'t answering.', 'down');
+    if (!(await archiveState()).up) throw new Plain('Reddit posts are missing, because the archive this reads them from is down. Open this search once it\'s back and they\'ll be added.', 'down');
     let subs = list(c.subs).map(cleanSub).filter(Boolean);
     if (c.whole) { for (const sub of subs) yield* wholeSubreddit(sub, c, x); return; }
     const looked = names(c.words);

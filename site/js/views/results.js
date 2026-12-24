@@ -2,7 +2,8 @@
 import { h, fill, marked, ago, num, count, icon, SOURCES, PENS } from '../dom.js';
 import { app, ask, go, list, narrowed, loaded, save, itemCount } from '../state.js';
 import { byId } from '../sources.js';
-import { collect, running, watchRuns } from '../collect.js';
+import { collect, running, watchRuns, retryWaiting } from '../collect.js';
+import { filesDialog } from '../files.js';
 import { reader } from './reader.js';
 import { overview } from './overview.js';
 
@@ -11,6 +12,8 @@ const DAYS = [['', 'Any date'], ['7', 'Past week'], ['30', 'Past month'], ['90',
 
 let live = null;
 watchRuns(() => live?.progress());
+// Posts that were waiting for the Reddit archive arrive by themselves once it answers.
+setInterval(() => { if (app.view === 'results' && document.visibilityState === 'visible') retryWaiting(); }, 310000);
 
 export default async function view(stage) {
   await loaded();
@@ -87,6 +90,7 @@ export default async function view(stage) {
   function nothing(all) {
     if (running()) return h('p.hint', {}, 'Posts appear here as soon as they arrive.');
     if (all) return h('div.hollow', {}, h('p', {}, 'No posts fit those choices.'), h('button.btn.plain', { type: 'button', onclick: () => { filter.value = ''; narrow({ src: '', days: '', words: '', cat: '', by: 0 }); } }, 'Show everything'));
+    if (p.batches.some((b) => b.waiting) && !itemCount(p)) return h('div.hollow', {}, h('h2', {}, 'Waiting for Reddit'), h('p', {}, 'This search is saved. Its posts appear here once the archive is back.'));
     return h('div.hollow', {}, h('h2', {}, p.about ? `Nobody mentions ${p.name}` : 'Nothing here'), h('p', {}, p.about ? 'Check the spelling, try a shorter name, or look further back.' : 'This search is empty.'), h('button.btn.plain', { type: 'button', onclick: () => go('home') }, 'Change the search'));
   }
 
@@ -100,8 +104,9 @@ export default async function view(stage) {
       going.length ? h('div.going', {}, h('p', {}, going.length === 1 ? `${going[0].label}: ${going[0].say}` : `Searching ${going.map((r) => r.label).join(', ')}`), h('button.link', { type: 'button', onclick: () => { for (const r of going) r.abort.abort(new Error('stopped')); } }, 'Stop'), h('progress', { max: 1, value: done, 'aria-label': 'Search progress' })) : null,
       troubled.map((r) => {
         const src = byId[r.source];
-        const link = r.state === 'failed' && src?.link && r.batch.recipe ? src.link(r.batch.recipe) : null;
-        return h('div.trouble', {}, h('p', {}, r.note && r.state === 'done' ? r.note : r.say, link ? [' ', h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, r.batch.recipe.whole ? `Open it on ${src.name}` : `Search on ${src.name}`)] : null, r.lookup?.length ? [' ', h('button.link', { type: 'button', onclick: () => { const ids = r.lookup; r.lookup = null; r.batch.lookup = null; r.hidden = true; collect('reddit', {}, { ids }); } }, 'Get their text from the Reddit archive')] : null),
+        const recipe = r.state === 'failed' && r.batch.recipe;
+        const links = recipe && src?.links ? src.links(recipe) : recipe && src?.link ? [{ text: recipe.whole ? `Open it on ${src.name}` : `Search on ${src.name}`, href: src.link(recipe) }] : [];
+        return h('div.trouble', {}, h('p', {}, r.note && r.state === 'done' ? r.note : r.say, links.map((l, i) => [i ? ', ' : ' ', h('a', { href: l.href, target: '_blank', rel: 'noopener noreferrer' }, l.text)]), r.code === 'down' ? [' or ', h('button.link', { type: 'button', onclick: () => filesDialog(true) }, 'add a thread you\'ve saved')] : null, r.lookup?.length ? [' ', h('button.link', { type: 'button', onclick: () => { const ids = r.lookup; r.lookup = null; r.batch.lookup = null; r.hidden = true; collect('reddit', {}, { ids }); } }, 'Get their text from the Reddit archive')] : null),
           h('button.shut', { type: 'button', 'aria-label': 'Dismiss', onclick: () => { r.hidden = true; drawNotes(); } }, icon('close')));
       }));
   }
@@ -159,6 +164,7 @@ export default async function view(stage) {
   drawNotes();
   await draw();
   fill(stage, root);
+  retryWaiting();
   showDetail().catch((e) => { console.error(e); fill(detail, h('div.hollow', {}, h('p', {}, e.message))); });
   return api;
 }

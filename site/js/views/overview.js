@@ -1,12 +1,11 @@
 // What a whole search adds up to. Everything here narrows the list of posts when clicked.
-import { h, fill, marked, day, num, count, icon, SOURCES, PENS } from '../dom.js';
+import { h, fill, marked, day, num, count, icon, SOURCES, PENS, promptBox } from '../dom.js';
 import { app, ask, list, narrowed, save } from '../state.js';
-import { byId } from '../sources.js';
+import { byId, cleanSub } from '../sources.js';
 import { lines } from '../charts.js';
-import { collect } from '../collect.js';
+import { addSubreddit } from '../collect.js';
 import { members } from '../subreddits.js';
-import { range } from '../search.js';
-
+import { range as period } from '../search.js';
 
 export async function overview(el, fresh, narrow) {
   const q = narrowed();
@@ -42,7 +41,7 @@ export async function overview(el, fresh, narrow) {
       const src = byId[id];
       const link = src?.link && p.about ? src.link({ words: p.about, subs: p.form?.subs, site: p.form?.site }) : null;
       return h('li', {}, n ? h('button.link', { type: 'button', onclick: () => narrow({ src: id }) }, SOURCES[id] ?? id) : h('span', {}, SOURCES[id] ?? id),
-        h('span.soft', {}, run?.state === 'running' ? 'Searching' : n ? count(n, 'conversation') : run?.state === 'failed' ? 'Couldn\'t be searched' : 'Nothing found'),
+        h('span.soft', {}, run?.state === 'running' ? 'Searching' : n ? count(n, 'conversation') : run?.code === 'down' ? 'Waiting for the archive' : run?.state === 'failed' ? 'Couldn\'t be searched' : 'Nothing found'),
         link ? h('a.tool', { href: link, 'aria-label': `Search on ${SOURCES[id]}`, target: '_blank', rel: 'noopener noreferrer' }, h('span', {}, `Search on ${SOURCES[id]}`), icon('out')) : h('span', {}));
     }))) : null,
     subreddits(p, narrow),
@@ -52,15 +51,17 @@ export async function overview(el, fresh, narrow) {
     !rows.total && !busy ? h('p.quiet-note', {}, 'There\'s nothing to sum up yet.') : null));
 }
 
-/** The subreddits this search found. One click adds another's posts to these results. */
+/** The subreddits this search found or was given. One click adds another's posts to these results. */
 function subreddits(p, narrow) {
-  const batch = p.batches.find((b) => b.source === 'reddit' && b.recipe);
-  if (!p.found?.length || !p.about) return null;
-  const has = new Set(p.batches.filter((b) => b.source === 'reddit' && b.recipe).flatMap((b) => String(b.recipe.subs || '').split(',').concat(b.subs ?? [])));
-  return h('section', {}, h('h2', {}, 'Subreddits'), h('ul.words', {}, p.found.slice(0, 14).map((s) => h('li', {}, h('button', { type: 'button', class: has.has(s.name) ? '' : 'off', title: has.has(s.name) ? `Show only r/${s.name}` : `Add r/${s.name} to these results`, onclick: () => {
-    if (has.has(s.name)) { narrow({ words: `in:${s.name}` }); return; }
-    collect('reddit', { ...(batch?.recipe ?? { words: p.about, ...range(p.form?.when ?? '365'), max: 300, replies: true }), subs: s.name });
-  } }, has.has(s.name) ? '' : '+ ', `r/${s.name}`, s.members ? h('span', {}, members(s.members)) : null)))));
+  if (!p.about || !(p.found?.length || p.form?.on?.includes('reddit'))) return null;
+  const mine = p.batches.filter((b) => b.source === 'reddit' && b.recipe && !b.recipe.whole);
+  const has = new Map(mine.flatMap((b) => String(b.recipe.subs || '').split(',').concat(b.subs ?? []).filter(Boolean).map((n) => [n, b])));
+  const base = { ...(mine[0]?.recipe ?? { words: p.about, ...period(p.form?.when ?? '365'), max: 300, replies: true }) };
+  const all = [...(p.found ?? []).slice(0, 14), ...[...has.keys()].filter((n) => !p.found?.some((s) => s.name === n)).map((name) => ({ name }))];
+  return h('section', {}, h('h2', {}, 'Subreddits'), h('ul.words', {}, all.map((s) => {
+    const batch = has.get(s.name);
+    return h('li', {}, h('button', { type: 'button', class: batch && !batch.waiting ? '' : 'off', disabled: !!batch?.waiting, title: batch?.waiting ? 'Its posts are added when the Reddit archive is back' : batch ? `Show only r/${s.name}` : `Add r/${s.name} to these results`, onclick: () => { if (batch) narrow({ words: `in:${s.name}` }); else addSubreddit(s.name, base); } }, batch ? '' : '+ ', `r/${s.name}`, batch?.waiting ? h('span', {}, 'waiting') : s.members ? h('span', {}, members(s.members)) : null));
+  }), h('li', {}, h('button.link.add', { type: 'button', onclick: async () => { const name = cleanSub((await promptBox('Add a subreddit', 'Name', '', 'Add') ?? '').trim()); if (name && !has.has(name)) addSubreddit(name, base); } }, 'Add one'))));
 }
 
 let compareOpen = false;

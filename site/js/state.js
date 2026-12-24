@@ -10,7 +10,7 @@ export const app = { engine: new Engine(), project: null, view: 'home', arg: '',
 export const newProject = (name, about = '', form = null) => ({ id: crypto.randomUUID(), salt: crypto.randomUUID(), name, about, form, reach: '', created: Date.now(), batches: [], next: 1, pins: [], mute: [], names: [], brief: {} });
 
 export const itemCount = (p) => p.batches.reduce((n, b) => n + (b.count || 0), 0);
-export const worthKeeping = (p) => p.batches.some((b) => b.count || b.lookup?.length);
+export const worthKeeping = (p) => p.batches.some((b) => b.count || b.lookup?.length || b.waiting);
 
 /** Ask the engine something about the current search. */
 export const ask = (op, params = {}) => {

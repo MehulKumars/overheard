@@ -35,7 +35,7 @@ export default async function view(el) {
     const more = h('div.more', { hidden: !opened });
     const note = async () => {
       fill(aside);
-      if (form.on.has('reddit') && !(await archiveState()).up && form.on.has('reddit')) fill(aside, 'Reddit can\'t be searched from here right now. You\'ll get a link to search it directly.');
+      if (form.on.has('reddit') && !(await archiveState()).up && form.on.has('reddit')) fill(aside, 'The archive this reads Reddit from is down right now. You can still search and add subreddits. Open the search again once it\'s back and their posts are added.');
     };
     const options = () => fill(more,
       field('videos', 'Only these YouTube videos', h('input', { id: 'videos', type: 'text', value: form.videos, placeholder: 'Paste links', autocomplete: 'off', oninput: set('videos') })),
@@ -71,12 +71,13 @@ export default async function view(el) {
     const topic = () => (placeIn(form.whole) || /^r\//i.test(form.whole.trim()) ? '' : form.whole);
     const input = h('input', { id: 'whole', type: 'search', value: form.whole, placeholder: 'A topic, or a name like r/MechanicalKeyboards', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': 'problem', oninput: (e) => { form.whole = e.target.value; subs.look(topic()); } });
     const aside = h('p.aside', { 'aria-live': 'polite' });
-    archiveState().then((s) => { if (!s.up) fill(aside, 'Reddit can\'t be read from here right now, because the volunteer archive this uses isn\'t answering. Lemmy communities work, for example technology@lemmy.world.'); });
+    archiveState().then((s) => { if (!s.up) fill(aside, 'The archive this reads Reddit from is down right now. You can still ask for a subreddit: it\'s saved, and its posts arrive when the archive is back. Lemmy communities work now, for example technology@lemmy.world.'); });
     subs.look(topic());
     return h('form.ask', { onsubmit: (e) => {
       e.preventDefault();
       const exact = placeIn(form.whole);
       const chosen = picked(form.wholePicks);
+      if (!exact && !chosen.length && /\s/.test(form.whole.trim())) { problem.textContent = 'Pick a subreddit, or type its exact name.'; input.focus(); return; }
       const places = exact ? [exact] : chosen.length ? chosen.map((n) => placeIn(`r/${n}`)) : [placeIn(`r/${cleanSub(form.whole.trim())}`)].filter(Boolean);
       if (!places.length) { problem.textContent = 'Type a topic, or the name of a subreddit.'; input.focus(); return; }
       startWhole(places, form.wholeWhen);

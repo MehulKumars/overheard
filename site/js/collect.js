@@ -33,7 +33,7 @@ async function settle(run, b) {
   const before = b.count;
   b.count = before + run.added;
   b.at = Date.now();
-  if (!b.count && !b.lookup?.length) app.project.batches = app.project.batches.filter((x) => x !== b);
+  if (!b.count && !b.lookup?.length && !b.waiting) app.project.batches = app.project.batches.filter((x) => x !== b);
   await save();
   navigator.storage?.persist?.().catch(() => {});
 }
@@ -61,11 +61,14 @@ export async function collect(id, config, { again, ids } = {}) {
     }
     run.state = 'done';
     run.say = finished(run, again);
+    delete b.waiting;
     if (id === 'reddit' && !ids) { const { days } = await archiveState(); if (days > 1) run.note = `The Reddit archive is behind. Its newest post is ${days} days old.`; }
   } catch (e) {
     const stopped = run.abort.signal.aborted;
     run.state = stopped ? 'stopped' : 'failed';
     run.code = e.code;
+    // The archive is down, not the search. Keep it, so it can be finished later.
+    if (e.code === 'down') b.waiting = true;
     if (!stopped && !(e instanceof Plain) && e.name !== 'EngineError') console.error(e);
     run.say = stopped ? `Stopped. ${keptNote(run)}` : `${e.message} ${keptNote(run)}`.trim();
   }
@@ -138,6 +141,28 @@ export async function complete(thread) {
   } catch (e) { if (!(e instanceof Plain)) console.warn(e); }
   if (changed && app.project === p) { b.count += added; await saveBatch(b.id); await save(); }
   return changed > 0;
+}
+
+/** Try again for anything that was waiting for the Reddit archive. The first time also explains what's missing. */
+export async function retryWaiting() {
+  const p = app.project;
+  for (const b of p.batches.filter((x) => x.waiting)) {
+    const tried = app.runs.find((r) => r.batch === b);
+    if (tried?.state === 'running' || (tried && !(await archiveState()).up) || app.project !== p) continue;
+    app.runs = app.runs.filter((r) => r !== tried);
+    collect(b.source, b.recipe, { again: b });
+  }
+}
+
+/** Attach one more subreddit to the search on screen. */
+export function addSubreddit(name, base) {
+  const p = app.project;
+  const b = p.batches.find((x) => x.source === 'reddit' && x.waiting && !x.recipe.whole);
+  if (p.form) p.form.subs = [...new Set([...(p.form.subs || []), name])];
+  if (!b) return collect('reddit', { ...base, subs: name });
+  b.recipe.subs = [...new Set([...String(b.recipe.subs || '').split(','), name].filter(Boolean))].join(',');
+  app.runs = app.runs.filter((r) => r.batch !== b);
+  return collect('reddit', b.recipe, { again: b });
 }
 
 /** Fetch whatever is new since each part of this search was last run. */

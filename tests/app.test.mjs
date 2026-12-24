@@ -133,15 +133,58 @@ test('a name finds that name, newest first, not posts that share its words', asy
 test('when Reddit is out of reach, it says so and links to the same search there', async () => {
   const { page, done } = await open({ errors: ['Failed to load resource'], route: handshake });
   await start(page);
-  await page.waitForSelector('text=Reddit can\'t be searched from here right now.');
+  await page.waitForSelector('text=The archive this reads Reddit from is down right now.');
   await search(page, 'handshake ai');
-  assert.match(await notes(page), /Reddit posts are missing, because the archive this reads them from isn't answering\. Search on Reddit/);
+  assert.match(await notes(page), /Reddit posts are missing, because the archive this reads them from is down\. Open this search once it's back and they'll be added\. Search on Reddit or add a thread you've saved/);
   assert.equal(await page.locator('.trouble a').getAttribute('href'), 'https://www.reddit.com/search/?q=%22handshake+ai%22&sort=new');
-  await page.click('.trouble button');
+  await page.click('.trouble .shut');
   assert.equal(await page.locator('.trouble').count(), 0);
   await page.goto(`${site.url}/app/#/settings`);
   await page.click('#check');
   await page.waitForSelector('text=The Reddit archive is down right now and says “Technical difficulties”.', { timeout: 8000 });
+  await done();
+});
+
+test('a subreddit can be attached while the archive is down, and its posts arrive when it is back', async () => {
+  let up = false;
+  const answer = subreddit();
+  // The imitation archive, with every post moved into r/joinhandshakeai and none in r/WFHJobs.
+  const reddit = (u) => (u.searchParams.get('subreddit') === 'WFHJobs' ? { data: [] } : JSON.parse(JSON.stringify(answer(u)).replaceAll('"NoteTaking"', '"joinhandshakeai"')));
+  const { page, done } = await open({ errors: ['Failed to load resource'], route: (u) => (up && u.host.startsWith('arctic') ? reddit(u) : handshake(u)) });
+  await start(page);
+  await page.fill('#words', 'handshake ai');
+  await page.waitForSelector('text=They can\'t be looked up right now.');
+  await addSub(page, 'r/joinhandshakeai');
+  assert.deepEqual(await page.locator('.subs label:has(input:checked)').allInnerTexts(), ['r/joinhandshakeai']);
+  await search(page);
+  assert.equal(await page.locator('.trouble a').innerText(), 'Open r/joinhandshakeai');
+  assert.equal(await page.locator('.trouble a').getAttribute('href'), 'https://www.reddit.com/r/joinhandshakeai/new/');
+  await page.waitForSelector('.words :text("r/joinhandshakeai")');
+  // Another can be attached from the results.
+  await page.click('.words button:text-is("Add one")');
+  await page.fill('dialog input', 'r/WFHJobs');
+  await page.click('dialog button:text-is("Add")');
+  await page.waitForFunction(() => document.querySelectorAll('.trouble a').length === 2);
+  assert.equal(await page.locator('.trouble').count(), 1);
+  // Still waiting after a reload. Then the archive comes back.
+  await page.reload();
+  await page.waitForSelector('.trouble a:has-text("r/WFHJobs")');
+  assert.equal(await total(page), 4);
+  up = true;
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('.narrow option')?.textContent.includes('(235)'), null, { timeout: 30000 });
+  await settled(page);
+  assert.ok(!(await notes(page)).includes('missing'));
+  await done();
+});
+
+test('a whole subreddit asked for while the archive is down is kept too', async () => {
+  const { page, done } = await open({ errors: ['Failed to load resource'], route: handshake });
+  await start(page);
+  await search(page, 'r/NoteTaking');
+  await page.waitForSelector('text=Waiting for Reddit');
+  await page.click('.brand');
+  await page.waitForSelector('.recent .open:has-text("r/NoteTaking")');
   await done();
 });
 
