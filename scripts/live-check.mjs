@@ -1,5 +1,5 @@
 // Ask the real services, through the real app, whether everything still works.
-// Set YOUTUBE_KEY to include YouTube. Exits with 1 if a source that should work doesn't.
+// Set YOUTUBE_KEY to include YouTube. Exits with 1 if a source fails, unless the Reddit archive itself is down.
 import { createRequire } from 'node:module';
 import { appendFileSync } from 'node:fs';
 import { serve } from './serve.mjs';
@@ -37,12 +37,15 @@ for (const [name, words, prepare] of jobs) {
   rows.push([name, /^Added [\d,]+ item/.test(said), said]);
   console.log(name.padEnd(18), said);
 }
+let archiveDown = false;
 if (!rows[0][1]) {
+  archiveDown = true;
   // Is it us or them? Ask the archive for the examples in its own documentation, without the app involved.
   console.log('\nThe Reddit archive failed, so trying the examples from its documentation:');
   for (const path of ['posts/ids?ids=ei30r4,eitwb3', 'posts/search?sort=asc&after=2019-12-30&subreddit=worldnews&title=wuhan&limit=10', 'subreddits/search?subreddit_prefix=ask']) {
     const t = Date.now();
     const said = await fetch(`https://arctic-shift.photon-reddit.com/api/${path}`, { signal: AbortSignal.timeout(60000) }).then(async (r) => `${r.status} ${(await r.text()).slice(0, 160)}`, (e) => `no reply (${e.cause?.code ?? e.name})`);
+    if (said.startsWith('200')) archiveDown = false;
     console.log(`  ${path}\n      ${said} [${((Date.now() - t) / 1000).toFixed(1)}s]`);
   }
 }
@@ -58,4 +61,6 @@ if (blocked.length) console.log('\nBlocked:', blocked);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `| Source | Works | Result |\n| --- | --- | --- |\n${rows.map(([n, ok, s]) => `| ${n} | ${ok ? 'yes' : '**no**'} | ${s} |`).join('\n')}\n`);
 await browser.close();
 site.close();
-process.exitCode = rows.some((r) => !r[1]) ? 1 : 0;
+// An outage at the archive isn't something this project can fix, so it's a warning rather than a failure.
+if (archiveDown) console.log('::warning::The Reddit archive is down: it refuses the examples in its own documentation too.');
+process.exitCode = rows.some((r) => !r[1] && !(archiveDown && r[0] === 'Reddit archive')) ? 1 : 0;

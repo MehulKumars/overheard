@@ -12,7 +12,7 @@ const sleep = (ms, signal) => new Promise((ok, no) => {
 const lastCall = new Map();
 
 /** Fetch JSON politely: spaced out, retried when the server is busy, and explained when it fails. */
-export async function get(url, { name, gap = 250, signal, say = () => {}, explain = {} }) {
+export async function get(url, { name, gap = 250, signal, say = () => {}, explain = {}, tries = 4, instead = '' }) {
   const host = new URL(url).host;
   for (let attempt = 0; ; attempt++) {
     const wait = (lastCall.get(host) ?? 0) + gap - Date.now();
@@ -21,8 +21,8 @@ export async function get(url, { name, gap = 250, signal, say = () => {}, explai
     let res;
     try { res = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000), credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch (e) {
       if (signal?.aborted) throw signal.reason;
-      if (attempt < 2 && navigator.onLine !== false) { say(`${name} didn't answer. Trying again…`); await sleep(2000 * (attempt + 1), signal); continue; }
-      throw new Plain(navigator.onLine === false ? 'You\'re offline.' : `${name} isn't answering. It may be down, or blocked by your network or an extension.`);
+      if (attempt < Math.min(2, tries - 1) && navigator.onLine !== false) { say(`${name} didn't answer. Trying again…`); await sleep(2000 * (attempt + 1), signal); continue; }
+      throw new Plain(navigator.onLine === false ? 'You\'re offline.' : `${name} isn't answering. It may be down, or blocked by your network or an extension.${instead}`);
     }
     if (res.ok) { try { return await res.json(); } catch { throw new Plain(`${name} sent something unreadable. Try again in a minute.`); } }
     const body = await res.json().catch(() => ({}));
@@ -33,8 +33,8 @@ export async function get(url, { name, gap = 250, signal, say = () => {}, explai
     if (limited || [500, 502, 503, 504, 520, 522, 524].includes(res.status)) {
       const reset = Number(res.headers.get('retry-after')) || (Number(res.headers.get('x-ratelimit-reset')) || 0);
       const secs = Math.max(reset > 1e9 ? reset - Date.now() / 1000 : reset, 5 * 3 ** attempt);
-      if (attempt < 3 && secs <= 90) { say(`${name} asked us to slow down. Waiting ${Math.ceil(secs)} seconds…`); await sleep(secs * 1000, signal); continue; }
-      throw new Plain(limited ? `${name}'s request limit is used up. Try again ${secs > 3600 ? 'later today' : `in about ${Math.max(1, Math.ceil(secs / 60))} minutes`}.` : `${name} is having trouble right now (error ${res.status}). Try again later.`);
+      if (attempt < tries - 1 && secs <= 90) { say(`${name} asked us to slow down. Waiting ${Math.ceil(secs)} seconds…`); await sleep(secs * 1000, signal); continue; }
+      throw new Plain(limited ? `${name}'s request limit is used up. Try again ${secs > 3600 ? 'later today' : `in about ${Math.max(1, Math.ceil(secs / 60))} minutes`}.` : `${name} is down right now${detail ? ` and says “${detail}”` : ` (error ${res.status})`}. Try again later.${instead}`);
     }
     throw new Plain(special ?? (detail ? `${name} said: ${detail}` : `${name} refused the request (error ${res.status}).`));
   }
@@ -49,7 +49,7 @@ const epoch = (d) => (d ? Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000) : null
 export const cleanSub = (s) => s.replace(/^https?:\/\/(www\.|old\.)?reddit\.com/i, '').replace(/^\/?r\//i, '').split('/')[0].replace(/[^\w]/g, '');
 
 const ARCTIC = 'https://arctic-shift.photon-reddit.com/api';
-const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: 600, explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
+const arctic = (path, params, x) => get(url(`${ARCTIC}/${path}`, params), { ...x, name: 'The Reddit archive', gap: 600, instead: x.tries ? '' : ' Meanwhile you can still add your Reddit export, saved threads or archive files below.', explain: { 400: 'The Reddit archive couldn\'t run that search. Very busy subreddits don\'t support word searches: add a date range, or leave the words blank.', 422: 'That search took the archive too long. Add a date range or use fewer words.' } });
 
 const REDDIT = {
   id: 'reddit', name: 'Reddit archive', about: 'Past posts and comments, from the independent Arctic Shift archive. No login.',
@@ -100,7 +100,7 @@ const REDDIT = {
     const r = await arctic('subreddits/search', { subreddit_prefix: prefix, limit: 8 }, { signal });
     return (r.data ?? []).filter((s) => !s.over18).map((s) => ({ value: s.display_name, note: s.subscribers ? `${Intl.NumberFormat('en', { notation: 'compact' }).format(s.subscribers)} members` : '' }));
   },
-  async check(x) {
+  async check(o) { const x = { ...o, tries: 1 };
     const r = await arctic('posts/search', { subreddit: 'AskReddit', limit: 1, sort: 'desc' }, x);
     const t = Number(r.data?.[0]?.created_utc) * 1000;
     if (!t) return { ok: false, text: 'Answering, but returned nothing.' };
@@ -138,7 +138,7 @@ const HACKER = {
     const top = [...found.values()].sort((a, b) => b.replies - a.replies).slice(0, c.threads);
     for (const [i, p] of top.entries()) yield { data: await get(`${HN}/items/${p.id.slice(3)}`, o), say: `Reading comments, thread ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
   },
-  async check(x) { const r = await get(`${HN}/search_by_date?tags=story&hitsPerPage=1`, { ...x, name: 'Hacker News' }); return { ok: !!r.hits?.length, text: 'Working and up to date.' }; },
+  async check(o) { const x = { ...o, tries: 1 }; const r = await get(`${HN}/search_by_date?tags=story&hitsPerPage=1`, { ...x, name: 'Hacker News' }); return { ok: !!r.hits?.length, text: 'Working and up to date.' }; },
 };
 
 const SE = 'https://api.stackexchange.com/2.3';
@@ -172,7 +172,7 @@ const STACK = {
       if (!r.has_more) break;
     }
   },
-  async check(x) { const r = await get(`${SE}/info?site=stackoverflow`, { ...x, name: 'Stack Exchange' }); return { ok: true, text: `Working. ${r.quota_remaining} of ${r.quota_max} requests left today.` }; },
+  async check(o) { const x = { ...o, tries: 1 }; const r = await get(`${SE}/info?site=stackoverflow`, { ...x, name: 'Stack Exchange' }); return { ok: true, text: `Working. ${r.quota_remaining} of ${r.quota_max} requests left today.` }; },
 };
 
 export const LEMMY_SITES = ['lemmy.world', 'lemmy.ml', 'programming.dev', 'sh.itjust.works', 'lemmy.ca', 'feddit.org', 'lemmy.dbzer0.com'];
@@ -204,7 +204,7 @@ const LEMMY = {
     const top = found.filter((p) => p.counts?.comments > 0).sort((a, b) => b.counts.comments - a.counts.comments).slice(0, c.threads);
     for (const [i, p] of top.entries()) yield { data: await get(url(`${api}/comment/list`, { post_id: p.post.id, sort: 'Top', limit: 50, max_depth: 8, type_: 'All' }), o), hint: { site }, say: `Reading comments, thread ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
   },
-  async check(x) { const r = await get('https://lemmy.world/api/v3/post/list?limit=1&sort=New', { ...x, name: 'lemmy.world' }); return { ok: !!r.posts?.length, text: 'Working and up to date.' }; },
+  async check(o) { const x = { ...o, tries: 1 }; const r = await get('https://lemmy.world/api/v3/post/list?limit=1&sort=New', { ...x, name: 'lemmy.world' }); return { ok: !!r.posts?.length, text: 'Working and up to date.' }; },
 };
 
 const GH = 'https://api.github.com';
@@ -234,7 +234,7 @@ const GITHUB = {
     const top = found.filter((i) => i.comments > 0).sort((a, b) => b.comments - a.comments).slice(0, c.threads);
     for (const [i, p] of top.entries()) yield { data: await get(`${p.comments_url}?per_page=100`, { ...o, gap: 300 }), say: `Reading comments, issue ${i + 1} of ${top.length}`, done: (i + 1) / top.length };
   },
-  async check(x) { const r = await get(`${GH}/rate_limit`, { ...x, name: 'GitHub' }); return { ok: r.resources.core.remaining > 0, text: `Working. ${r.resources.core.remaining} of ${r.resources.core.limit} requests left this hour.` }; },
+  async check(o) { const x = { ...o, tries: 1 }; const r = await get(`${GH}/rate_limit`, { ...x, name: 'GitHub' }); return { ok: r.resources.core.remaining > 0, text: `Working. ${r.resources.core.remaining} of ${r.resources.core.limit} requests left this hour.` }; },
 };
 
 const YT = 'https://www.googleapis.com/youtube/v3';
@@ -277,7 +277,7 @@ const YOUTUBE = {
       }
     }
   },
-  async check(x) { if (!x.key) return { ok: null, text: 'Needs your API key.' }; await get(url(`${YT}/videos`, { part: 'id', id: 'dQw4w9WgXcQ', key: x.key }), { ...x, name: 'YouTube' }); return { ok: true, text: 'Working with your key.' }; },
+  async check(o) { const x = { ...o, tries: 1 }; if (!x.key) return { ok: null, text: 'Needs your API key.' }; await get(url(`${YT}/videos`, { part: 'id', id: 'dQw4w9WgXcQ', key: x.key }), { ...x, name: 'YouTube' }); return { ok: true, text: 'Working with your key.' }; },
 };
 
 export const LIVE = [REDDIT, HACKER, STACK, LEMMY, GITHUB, YOUTUBE];

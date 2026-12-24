@@ -4,7 +4,7 @@ import { app, go, newProject, loadEngine } from './state.js';
 import { store } from './store.js';
 import { openProject, projectPicker, createProject, switchTo } from './projects.js';
 import { theme } from './views/settings.js';
-import { running, loadSample } from './collect.js';
+import { running, loadSample, onrun } from './collect.js';
 
 const VIEWS = { collect: 'Collect', read: 'Read', signals: 'Signals', themes: 'Themes', trends: 'Trends', compare: 'Compare', places: 'Places and links', video: 'Video', brief: 'Brief', settings: 'Settings' };
 const NEEDS_ITEMS = new Set(['read', 'signals', 'themes', 'trends', 'compare', 'places', 'brief']);
@@ -50,7 +50,13 @@ app.render = async () => {
   try {
     if (NEEDS_ITEMS.has(app.view) && !(await app.engine.call('overview')).items) {
       if (fresh()) fill(main, h('header', {}, h('h1', {}, VIEWS[app.view])), h('div.empty', {}, h('h2', {}, running() ? 'The first items are on their way' : 'Nothing collected yet'), h('p', {}, running() ? 'Come back in a moment, or watch progress on the Collect screen.' : 'Search a few communities or add a file, and this screen fills in.'), h('div.row', {}, h('button.btn', { type: 'button', onclick: () => go('collect', '') }, 'Collect something'), running() ? null : h('button.btn.quiet', { type: 'button', onclick: async () => { await loadSample(); app.render(); } }, 'Load the sample'))));
-    } else await (await import(`./views/${app.view}.js`)).default(main, fresh);
+    } else {
+      // Built out of sight and shown only if nothing newer was asked for, so a slow screen can't cover a later one.
+      const view = await import(`./views/${app.view}.js`);
+      const stage = h('div');
+      await view.default(stage, fresh);
+      if (fresh()) { fill(main, [...stage.childNodes]); onrun(); }
+    }
   } catch (e) {
     console.error(e);
     if (fresh()) fill(main, h('div.empty', {}, h('h2', {}, 'This screen couldn\'t open'), h('p', {}, e.message || 'Something went wrong.'), h('button.btn', { type: 'button', onclick: () => app.render() }, 'Try again')));

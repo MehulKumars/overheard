@@ -163,6 +163,22 @@ test('failures are explained, and what arrived is kept', async () => {
   await done();
 });
 
+test('an archive outage is explained, with what to do instead', async () => {
+  const { page, done } = await open({ errors: ['Failed to load resource'], route: () => ({ status: 500, body: { data: null, error: 'Technical difficulties' } }) });
+  await start(page, '#/settings');
+  await page.click('#check');
+  await page.waitForSelector('text=The Reddit archive is down right now and says “Technical difficulties”. Try again later.', { timeout: 8000 });
+  await page.goto(`${site.url}/app/#/collect`);
+  await page.waitForSelector('.kinds');
+  await page.clock.install();
+  await only(page, 'Reddit archive');
+  await page.fill('#reddit-subs', 'NoteTaking');
+  await page.click('button[type=submit]:has-text("Collect")');
+  for (let i = 0; i < 12; i++) { await page.waitForTimeout(60); await page.clock.runFor(20000); }
+  await page.waitForSelector('text=you can still add your Reddit export');
+  await done();
+});
+
 test('a collection can be stopped and run again', async () => {
   let n = 0;
   const { page, done } = await open({ route: async (u) => { if (u.pathname.includes('subreddits')) return { data: [] }; if (u.pathname.includes('tree')) { await new Promise((r) => { setTimeout(r, 400); }); return { data: [] }; } n++; return { data: Array.from({ length: n > 1 ? 32 : 30 }, (_, i) => post(`c${i}`, `T${i}`)) }; } });
@@ -258,6 +274,23 @@ test('projects are separate, and deleting everything leaves nothing', async () =
   await page.waitForSelector('#nav a');
   assert.equal(await page.locator('#project option').count(), 2);
   assert.ok(!(await page.locator('#nav').innerText()).includes('86'));
+  await done();
+});
+
+test('switching screens quickly always ends on the last one', async () => {
+  const { page, done } = await open();
+  await start(page, '#/sample');
+  await page.waitForSelector('.pens');
+  const views = ['collect', 'settings', 'brief', 'read', 'collect', 'video', 'themes', 'compare', 'collect', 'places', 'trends'];
+  for (let round = 0; round < 6; round++) {
+    const last = views[(round * 5 + 6) % views.length];
+    await page.evaluate(async ([list, end]) => { for (const v of [...list, end]) { location.hash = `#/${v}`; await new Promise((r) => { setTimeout(r, Math.random() * 12); }); } }, [views, last]);
+    await page.waitForFunction(() => !document.querySelector('#main').classList.contains('busy'));
+    await page.waitForTimeout(150);
+    const title = (await page.title()).split(',')[0];
+    assert.equal(await page.locator('#main h1').innerText(), title);
+    assert.equal(title.toLowerCase(), last === 'places' ? 'places and links' : last);
+  }
   await done();
 });
 

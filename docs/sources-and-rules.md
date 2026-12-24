@@ -21,7 +21,7 @@ So Overheard has no Reddit login and never uses your Reddit session. What it doe
 
 - **Your account export.** Reddit gives you a copy of your own data on request. Only your posts, comments and saved items are read.
 - **Pages you save by hand** with your browser's Save command. The clause above is broad, so whether Reddit is happy with this is a judgement call that's yours to make.
-- **[Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift)**, an independent archive with a free public API. It says a couple of requests a second is fine, and Overheard stays under that. It stopped collecting new posts on [17 December 2026](https://think-pol.com/blogs/arctic-shift); its maintainer expects it to return but gives no date. Another archivist removed his dumps in July 2026 [at Reddit's request](https://chatterapi.com/blog/pushshift-vs-pullpush-vs-arctic-shift), so this source may not last.
+- **[Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift)**, an independent archive with a free public API. It says a couple of requests a second is fine, and Overheard stays under that. It stopped collecting new posts on [17 December 2026](https://think-pol.com/blogs/arctic-shift); its maintainer expects it to return but gives no date. On 24 December it answered every request with "Technical difficulties", including the examples in its own documentation. Another archivist removed his dumps in July 2026 [at Reddit's request](https://chatterapi.com/blog/pushshift-vs-pullpush-vs-arctic-shift), so this source may not last.
 
 Posts that the archive marks as deleted later are skipped.
 

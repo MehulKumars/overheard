@@ -27,7 +27,7 @@ The filter at the top of the app applies to every screen, so you can get the the
 ## Things worth knowing
 
 - **You can't log in with Reddit.** Reddit stopped accepting requests for API access on 31 October 2026, and its User Agreement forbids scraping whether or not you're signed in. Overheard uses the independent Arctic Shift archive and files you already have. [More on the rules](docs/sources-and-rules.md).
-- **The Reddit archive is history, not news.** In December 2026 it stopped receiving new posts. Settings has a button that checks how old its newest post is.
+- **The Reddit archive may not answer.** It's run by volunteers, stopped receiving new posts on 17 December 2026, and was returning errors for every request when we last checked on 24 December. Settings has a button that checks it. Reddit exports, saved threads and archive files work either way.
 - **Signals are matched phrases, not understanding.** The patterns are English and live in [`signals.txt`](engine/src/words/signals.txt). They miss sarcasm and unusual wording, which is why the app always shows what it matched.
 - **Privacy is built in.** Usernames are hashed on arrival, posts marked as deleted are skipped, contact details are removed from briefs, and the page's security policy blocks connections to anything but the listed sources.
 - **Quotes can't boss your AI around.** Hidden characters are stripped, posts that contain instructions aimed at AI tools are kept out of briefs, and every brief says its quotes are evidence rather than orders.
