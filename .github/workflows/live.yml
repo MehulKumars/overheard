@@ -29,5 +29,5 @@ jobs:
       - if: inputs.words == '' || inputs.words == null
         run: npm run live
         env:
-          SITE: https://mehulkumars.github.io/overheard
+          SITE: ${{ github.ref == 'refs/heads/main' && 'https://mehulkumars.github.io/overheard' || '' }}
           YOUTUBE_KEY: ${{ secrets.YOUTUBE_KEY }}
