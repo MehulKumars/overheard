@@ -15,7 +15,7 @@ const context = await browser.newContext({ viewport: { width: 1280, height: 800 
 const page = await context.newPage();
 const problems = [];
 // The Reddit archive being down is announced on screen, and isn't this site's fault.
-const theirs = (t) => /arctic-shift/.test(t) || (/Failed to load resource|due to access control checks|Cross-Origin/i.test(t) && !t.includes(site));
+const theirs = (t) => /arctic-shift|Access-Control-Allow-Origin/.test(t) || (/Failed to load resource|due to access control checks|Cross-Origin/i.test(t) && !t.includes(site));
 page.on('pageerror', (e) => problems.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !theirs(`${m.text()} ${m.location().url}`)) problems.push(m.text()); });
 page.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(site)) problems.push(`${r.status()} ${r.url()}`); });

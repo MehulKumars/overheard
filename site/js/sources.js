@@ -272,21 +272,11 @@ const BLUESKY = {
       for (const q of [...spellings(name), ...(many(name) > 1 ? [name] : [])]) {
         // Loose words only when the name itself found little.
         if (q === name && hits >= ENOUGH) break;
-        let cursor = '';
-        for (let got = 0; got < c.max;) {
-          let r;
-          try { r = await get(url(`${BSKY}/app.bsky.feed.searchPosts`, { q, sort: 'latest', since: iso(c.after), until: iso(c.before), limit: 100, cursor }), cursor ? { ...o, tries: 1 } : o); } catch (e) {
-            // Later pages sometimes need an account. What the first one found still counts.
-            if (cursor && e instanceof Plain) break;
-            throw e;
-          }
-          if (!r.posts?.length) break;
-          got += r.posts.length;
-          const report = yield { data: r, say: `${found.size + r.posts.length} posts` };
-          for (const p of report.posts) { found.set(p.id, p); if (p.match > 1) hits++; }
-          cursor = r.cursor;
-          if (!cursor || q === name) break;
-        }
+        // Bluesky shows visitors the newest 100 for each search. Going further needs an account.
+        const r = await get(url(`${BSKY}/app.bsky.feed.searchPosts`, { q, sort: 'latest', since: iso(c.after), until: iso(c.before), limit: 100 }), o);
+        if (!r.posts?.length) continue;
+        const report = yield { data: r, say: `${found.size + r.posts.length} posts` };
+        for (const p of report.posts) { found.set(p.id, p); if (p.match > 1) hits++; }
       }
     }
     if (!c.replies) return;

@@ -39,7 +39,7 @@ YouTube's [terms](https://www.youtube.com/t/terms) forbid automated access and d
 
 | Source | Access | Limit |
 | --- | --- | --- |
-| [Bluesky](https://docs.bsky.app/docs/advanced-guides/rate-limits) | Public API, no key. Posts from people who ask not to be shown outside Bluesky are skipped, and so are posts labelled as adult. | Later pages of a search can need an account |
+| [Bluesky](https://docs.bsky.app/docs/advanced-guides/rate-limits) | Public API, no key. Posts from people who ask not to be shown outside Bluesky are skipped, and so are posts labelled as adult. | The newest 100 posts for each search |
 | [App Store](https://performance-partners.apple.com/search-api) | Apple's public search and review feeds, no key. We found no published limit or terms specific to the review feed. | About 20 searches a minute |
 | [Hacker News search](https://hn.algolia.com/api) | Public API, no key | 1,000 results per search |
 | [Stack Exchange](https://api.stackexchange.com/docs/throttle) | Public API, no key. Posts are licensed CC BY-SA, so credit them when you publish. | 300 requests a day |

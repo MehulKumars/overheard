@@ -7,7 +7,7 @@ const nice = (max) => { const p = 10 ** Math.floor(Math.log10(max || 1)); const 
 export function lines(data) {
   const holder = h('div.chart');
   let width = 0;
-  const watch = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== width) { width = w; fill(holder, draw(data, w)); } });
+  const watch = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== width) { width = w; requestAnimationFrame(() => fill(holder, draw(data, w))); } });
   watch.observe(holder);
   const { labels, series, unit } = data;
   return h('div.stack', {},
