@@ -1,6 +1,7 @@
 // Loads the WebAssembly engine and answers questions put to it. Normally runs in a worker (engine-worker.js).
+// The MCP server has no page to load it from, so it passes the engine's `bytes` itself.
 
-export function engine(post) {
+export function engine(post, bytes) {
   let wasm;
   let file = null;
   let offset = 0;
@@ -26,7 +27,8 @@ export function engine(post) {
   const ready = (async () => {
     const url = new URL('../engine.wasm', import.meta.url);
     let made;
-    try { made = await WebAssembly.instantiateStreaming(fetch(url), { host }); } catch {
+    if (bytes) made = await WebAssembly.instantiate(bytes, { host });
+    else try { made = await WebAssembly.instantiateStreaming(fetch(url), { host }); } catch {
       // Some servers send the wrong content type for .wasm; load it the long way.
       const res = await fetch(url);
       if (!res.ok) throw new Error(`The engine didn't load (${res.status}). Check your connection and reload.`);

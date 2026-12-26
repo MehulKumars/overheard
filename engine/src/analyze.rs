@@ -274,7 +274,7 @@ impl<'a> View<'a> {
                 marks.extend(hit_marks(&self.ix.body_hits[r.best as usize]).into_iter().filter(|m| {
                     query.signals.iter().any(|c| CATEGORIES[*c as usize] == m.class)
                 }));
-                json!({"id": id, "at": d.id, "src": d.src, "kind": d.kind, "community": d.community, "when": r.when, "score": score(r), "stars": d.stars,
+                json!({"id": id, "at": d.id, "url": head.map_or(&d.url, |x| &x.url), "src": d.src, "kind": d.kind, "community": d.community, "when": r.when, "score": score(r), "stars": d.stars,
                     "title": segments(&title, 0, title.len(), self.marks(&title, &query)), "text": snippet(&d.body, marks, 260),
                     "replies": size(r), "have": r.root.map_or(0, |i| self.gathered(i)), "found": r.found, "same": r.same, "by": if r.same > 0 { starter(r) } else { 0 }, "copies": self.ix.copies.get(&r.best).copied().unwrap_or(0), "suspicious": self.ix.suspicious[r.best as usize]})
             })

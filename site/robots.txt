@@ -1,0 +1,7 @@
+# Everyone is welcome here, AI assistants and their crawlers included.
+# Crawlers only read this file at the top of a domain. On github.io this site sits one level down,
+# where no robots.txt means the same thing: everything is allowed. It counts once the site has its own domain.
+User-agent: *
+Allow: /
+
+Sitemap: https://mehulkumars.github.io/overheard/sitemap.xml

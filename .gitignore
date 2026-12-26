@@ -5,3 +5,4 @@ __pycache__/
 .scraper_cache/
 research/
 .DS_Store
+site/downloads/

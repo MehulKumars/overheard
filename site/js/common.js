@@ -85,6 +85,15 @@ export async function* each(items, atOnce, what, work) {
 
 export const cleanSub = (s) => s.replace(/^https?:\/\/(www\.|old\.)?reddit\.com/i, '').replace(/^\/?r\//i, '').split('/')[0].replace(/[^\w]/g, '');
 
+/** The place a name like "r/notes" or "technology@lemmy.world" stands for, or null. */
+export function place(text, lemmy = true) {
+  const t = text.trim();
+  const sub = /^(?:https?:\/\/(?:www\.|old\.)?reddit\.com\/)?\/?r\/(\w{2,})\/?(?:new\/?)?$/i.exec(t);
+  if (sub) return { id: 'reddit', name: `r/${cleanSub(sub[1])}`, config: { subs: cleanSub(sub[1]) } };
+  if (lemmy && /^!?[\w-]+@[\w-]+(\.[\w-]+)+$/.test(t)) return { id: 'lemmy', name: t.replace(/^!/, ''), config: { community: t.replace(/^!/, '') } };
+  return null;
+}
+
 /** First words that say nothing about the topic, so names starting with them are no use. */
 export const VAGUE = /^(best|good|great|what|when|where|which|does|with|from|that|this|make|making|free|cheap|cheapest|using|need|help|real|about|should|online|budget|like|learn|learning|most|more|other|high|small)$/;
 /** The ones to switch on without being asked. Tiny ones named after something else are easy to add by hand. */

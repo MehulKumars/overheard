@@ -50,7 +50,8 @@ export default async function view(el) {
       remember(); problem.textContent = ''; note(); look();
     } }), h('span', {}, s.name))));
     options(); note();
-    look();
+    // Words that came from a link go nowhere until the person does something with them.
+    if (form.linked) form.linked = false; else look();
     const toggle = LIVE.length < 2 ? null : h('button.link', { type: 'button', 'aria-expanded': String(opened), onclick: () => { opened = !opened; more.hidden = !opened; toggle.setAttribute('aria-expanded', String(opened)); } }, 'More options');
     return h('form.ask', { onsubmit: (e) => {
       e.preventDefault();

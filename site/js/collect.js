@@ -8,8 +8,8 @@ import { toast, count } from './dom.js';
 const encoder = new TextEncoder();
 const watchers = new Set();
 const onrun = () => { for (const fn of watchers) fn(); };
-/** Call `fn` whenever a collection moves forward. */
-export const watchRuns = (fn) => { watchers.add(fn); };
+/** Call `fn` whenever a collection moves forward. Returns a way to stop. */
+export const watchRuns = (fn) => { watchers.add(fn); return () => watchers.delete(fn); };
 
 export const running = () => app.runs.some((r) => r.state === 'running');
 

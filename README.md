@@ -14,6 +14,8 @@ One search across Reddit, YouTube, Bluesky, Hacker News, App Store reviews, Lemm
 
 ![A list of posts on the left, and on the right one conversation with its replies nested below](site/img/app.webp)
 
+**AI assistants can use it too.** Its [MCP server](mcp/README.md) lets Claude, Cursor, Codex and others search, read whole conversations and quote people with links. [Set it up](mcp/README.md#set-it-up).
+
 ## What it does
 
 **Finds the name, not the words.** Search services match loosely, so "handshake ai" brings back posts about network handshakes and about AI. Overheard checks every post and shows the ones that name Handshake AI (or HandshakeAI, or handshake-ai), newest first. Posts that only share the words are one click away. If it goes by two names, write `Handshake AI or HAI`.
@@ -65,6 +67,7 @@ npm test                      # engine, app in a real browser, command line
 npm run live                  # asks the real services, so it needs a network
 
 cd reddit-app && npm install && npm test    # the version inside Reddit, on an imitation of Reddit
+cd mcp && npm install && npm test           # the MCP server, on made-up services
 ```
 
 ## Command line
@@ -76,6 +79,7 @@ cd reddit-app && npm install && npm test    # the version inside Reddit, on an i
 ```
 engine/     Rust. Importers, search index, analysis, reports. No browser code.
 site/       The front page, and the app in site/app. Plain JavaScript modules, no framework.
+mcp/        The server that lets AI assistants use it. Uses the engine and the site's sources.
 reddit-app/ The version that runs inside Reddit. Uses the engine and most of the site.
 cli/        Python command-line tool.
 tests/      Browser tests with every outside service faked, and command-line tests.

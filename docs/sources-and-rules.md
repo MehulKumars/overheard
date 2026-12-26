@@ -62,3 +62,11 @@ YouTube's [terms](https://www.youtube.com/t/terms) forbid automated access and d
 | [Stack Exchange](https://api.stackexchange.com/docs/throttle) | Public API, no key. Posts are licensed CC BY-SA, so credit them when you publish. | 300 requests a day |
 | [Lemmy](https://join-lemmy.org/docs/contributors/04-api.html) | Public API, no key | Set by each server |
 | [GitHub](https://docs.github.com/en/rest/search/search) | Public API, no key | 10 searches a minute, 60 other requests an hour |
+
+## When an AI assistant does the asking
+
+The [MCP server](../mcp/README.md) asks these services the same way the website does: from the person's own computer, at the same pace, and it says who it is. Overheard doesn't train anything. What it finds goes to the assistant the person chose, and whether that company keeps chats or learns from them is up to its own terms and the person's settings there.
+
+- **Reddit:** only the volunteer archive, when it's up. The version inside Reddit has no way to pass posts to an outside assistant, because Reddit's rules for apps restrict that.
+- **YouTube:** its developer policies don't mention AI (checked December 2026). They do forbid making new metrics from its data, so comments come back as quotes and are never counted.
+- **Stack Exchange:** the company objects to its posts being used to train AI models. We couldn't open its API terms to check for more, so it's searched only when someone asks for it. Every answer comes with its link, for credit.

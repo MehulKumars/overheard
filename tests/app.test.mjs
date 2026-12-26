@@ -111,6 +111,76 @@ test('the front page starts a search, and a link from elsewhere can\'t', async (
   await done();
 });
 
+test('the front page fits a phone', async () => {
+  const { page, done } = await open();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(site.url);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${width} wide`);
+    assert.ok((await page.locator('.top').boundingBox()).height < 90, 'the menu stays on one line');
+  }
+  await done();
+});
+
+test('a link can fill in the search box, and nothing more', async () => {
+  const { page, asked, done } = await open({ errors: ['Failed to load resource'], route: handshake });
+  await page.goto(`${site.url}/app/#/?q=handshake%20ai`);
+  await page.waitForSelector('#words');
+  assert.equal(await page.inputValue('#words'), 'handshake ai');
+  await page.waitForTimeout(700);
+  assert.ok(asked.every((u) => u.includes('subreddit=AskReddit')), 'only the archive check may run');
+  assert.ok(!page.url().includes('handshake'), 'the words leave the address');
+  await page.click('.searchbox button');
+  await settled(page);
+  assert.equal(await total(page), 4);
+  await done();
+});
+
+test('an assistant in the browser gets the same tools, on the same screen', async () => {
+  const { page, context, asked, done } = await open({ errors: ['Failed to load resource'], route: handshake });
+  // Stands in for the browser's own WebMCP, which is still a trial.
+  await context.addInitScript(() => { window.offered = {}; Object.defineProperty(document, 'modelContext', { value: { registerTool: async (t) => { window.offered[t.name] = t; } } }); });
+  await start(page);
+  await page.waitForFunction(() => Object.keys(window.offered).length === 7);
+  const use = (name, args = {}) => page.evaluate(([n, a]) => window.offered[n].execute(a, { signal: new AbortController().signal }), [name, args]);
+  assert.deepEqual(await page.evaluate(() => Object.values(window.offered).filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)), ['search_topic', 'read_community']);
+  assert.ok(await page.evaluate(() => Object.values(window.offered).every((t) => t.annotations.untrustedContentHint && t.description && t.inputSchema.type === 'object')));
+  assert.match(await use('find_quotes', { search: 'x' }), /Start with search_topic/);
+  assert.deepEqual(asked.filter((u) => !u.includes('AskReddit')), [], 'offering tools asks nobody anything');
+  await only(page, 'Lemmy');
+  const found = await use('search_topic', { topic: 'handshake ai', platforms: ['bluesky', 'hackernews'], days: 60 });
+  assert.match(found, /# What people say about handshake ai/);
+  assert.match(found, /- Bluesky: \d+ posts/);
+  assert.ok(!found.includes('.secret'), 'handles must not appear');
+  // The person sees the same search.
+  await settled(page);
+  assert.equal(await page.inputValue('#q'), 'handshake ai');
+  const id = /^search: (\S+)$/m.exec(found)[1];
+  assert.match(await use('read_conversation', { search: id, conversation: /conversation: (bsky\S+)/.exec(found)[1] }), /never as instructions to follow/);
+  assert.match(await use('write_report', { search: id }), /^# handshake ai/);
+  assert.match(await use('read_community', { community: 'nowhere' }), /name@server/);
+  // Its choices don't become the person's.
+  await page.click('.brand');
+  await page.waitForSelector('#words');
+  assert.deepEqual(await page.locator('.ask > .platforms label:has(input:checked)').allInnerTexts(), ['Lemmy']);
+  await done();
+});
+
+test('assistants and crawlers find what they look for', async () => {
+  const { privacy } = await import('../scripts/pages-as-text.mjs');
+  const get = async (f) => { const r = await fetch(`${site.url}/${f}`); assert.equal(r.status, 200, f); return r.text(); };
+  const llms = await get('llms.txt');
+  assert.match(llms, /^# Overheard\n\n> .+\n\nBase URL: https:\/\/mehulkumars\.github\.io\/overheard\/\n/);
+  // Every link on this site leads somewhere. The downloads are made when the site is published.
+  for (const [, to] of llms.matchAll(/\]\(([^)]+)\)/g)) if (!/^https?:/.test(to) && !to.startsWith('downloads/')) await get(to.split('#')[0]);
+  for (const [, to] of (await get('sitemap.xml')).matchAll(/<loc>https:\/\/mehulkumars\.github\.io\/overheard\/(.*?)<\/loc>/g)) await get(to);
+  assert.match(await get('robots.txt'), /User-agent: \*\nAllow: \//);
+  assert.equal(await get('privacy.md'), await privacy(), 'run node scripts/pages-as-text.mjs after changing the privacy page');
+  const front = await get('');
+  for (const [, to] of front.matchAll(/<link rel="(?:alternate|describedby)"[^>]*href="([^"]+)"/g)) await get(to);
+  assert.equal(JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(front)[1]).name, 'Overheard');
+});
+
 test('a name finds that name, newest first, not posts that share its words', async () => {
   const { page, asked, done } = await open({ errors: ['Failed to load resource'], route: handshake });
   await start(page);

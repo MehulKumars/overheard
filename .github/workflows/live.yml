@@ -27,7 +27,13 @@ jobs:
           WORDS: ${{ inputs.words }}
           PLATFORMS: ${{ inputs.platforms }}
       - if: inputs.words == '' || inputs.words == null
-        run: npm run live
+        # Services have bad minutes. Only one that is still failing five minutes later is worth an email.
+        run: npm run live || (sleep 300 && npm run live)
         env:
           SITE: ${{ github.ref == 'refs/heads/main' && 'https://mehulkumars.github.io/overheard' || '' }}
           YOUTUBE_KEY: ${{ secrets.YOUTUBE_KEY }}
+      - if: inputs.words == '' || inputs.words == null
+        run: npm ci && (npm run live || (sleep 300 && npm run live))
+        working-directory: mcp
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_KEY }}

@@ -26,6 +26,11 @@ await page.goto(`${site}/`);
 assert.match(await page.locator('h1').innerText(), /See what people\s+really say/);
 for (const img of await page.locator('img').all()) { await img.scrollIntoViewIfNeeded(); assert.ok(await img.evaluate((i) => i.decode().then(() => i.naturalWidth > 0))); }
 step('the front page and its picture load');
+const text = async (file) => { const r = await context.request.get(`${site}/${file}`); assert.equal(r.status(), 200, file); return r.text(); };
+assert.match(await text('llms.txt'), /^# Overheard\n/);
+for (const f of ['index.md', 'privacy.md', 'robots.txt', 'sitemap.xml']) await text(f);
+if (process.env.SITE) for (const [f, size] of [['downloads/overheard-mcp.mjs', 1e6], ['downloads/overheard.mcpb', 4e5]]) { const r = await context.request.get(`${site}/${f}`); assert.equal(r.status(), 200, f); assert.ok((await r.body()).length > size, f); }
+step('assistants find their files');
 await page.goto(`${site}/privacy.html`);
 assert.equal(await page.locator('h1').innerText(), 'Privacy');
 await page.goto(`${site}/app/#/sample`);

@@ -29,6 +29,9 @@ jobs:
       - run: npm install && npx playwright install --with-deps chromium
       - run: sudo apt-get install -y ffmpeg && pip install --break-system-packages requests
       - run: npm test
+      # The downloads for AI apps are made fresh each time, so they always match the site.
+      - run: npm ci && node build.mjs --to ../site/downloads
+        working-directory: mcp
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

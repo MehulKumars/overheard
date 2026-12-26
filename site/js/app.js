@@ -22,7 +22,16 @@ const working = document.getElementById('working');
 let turn = 0;
 let screen = null;
 
+/** "#/?q=notes app" fills in the search box. It never searches by itself: that's for the person to decide. */
+function filledIn() {
+  if (host.reddit || !/^#\/?\?/.test(location.hash)) return;
+  const q = new URLSearchParams(location.hash.split('?')[1]).get('q')?.trim().slice(0, 200);
+  history.replaceState(null, '', '#/');
+  if (q) Object.assign(form, { words: q, picks: newPicks(), linked: true });
+}
+
 function route() {
+  filledIn();
   const [path, arg = ''] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   const view = MOVED[path] ?? path;
   app.view = view in TITLES ? view : 'home';
@@ -156,6 +165,7 @@ async function start() {
     await app.render();
   }
   if (host.reddit) return;
+  if (document.modelContext) import('./webmcp.js').then((m) => m.offer()).catch((e) => console.warn(e));
   navigator.locks?.request('overheard', { ifAvailable: true }, (lock) => { if (lock) return new Promise(() => {}); toast('Overheard is open in another tab. Use one at a time, or changes can overwrite each other.'); return null; });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('../sw.js').catch(() => {});
 }

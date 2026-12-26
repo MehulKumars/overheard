@@ -9,6 +9,8 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#17181a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="privacy.md">
+<link rel="describedby" type="text/markdown" href="llms.txt">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/landing.css">
 </head>
@@ -19,7 +21,7 @@
 </header>
 <main class="wrap"><div class="prose">
   <h1>Privacy</h1>
-  <p class="soft">Last updated 25 December 2026</p>
+  <p class="soft">Last updated 27 December 2026</p>
   <p>Overheard is a set of files your browser downloads and runs. It has no server of its own, no accounts, no analytics, no advertising and no cookies. The people who make it can't see what you collect.</p>
   <h2>What's stored, and where</h2>
   <p>Your searches, settings and YouTube API key are kept in this browser's storage on this device. Clearing the site's data removes them, and so does “Delete everything” in Settings.</p>
@@ -30,6 +32,8 @@
   <p>Files, transcripts and videos you add are never sent anywhere. The app carries a list of the only addresses it may contact, and your browser blocks everything else. You can read that list at the top of the app page's source.</p>
   <h2>The version inside Reddit</h2>
   <p>This one runs on Reddit's servers, as an app you install in a subreddit. What you search for goes to Reddit and nowhere else: the app has no other connections. Usernames become codes before posts reach your screen. Your browser remembers your searches but not the posts, which are read from Reddit again each time, so anything deleted there disappears here too. <a href="https://www.reddit.com/policies/privacy-policy">Reddit's privacy policy</a> applies to what Reddit itself records.</p>
+  <h2>With an AI assistant</h2>
+  <p>Overheard's MCP server runs on your own computer, as part of the AI app you add it to. It asks the platforms directly, keeps what it finds in memory until you close that app, and writes nothing to disk. What it finds is handed to your assistant, so the company behind that assistant receives it, along with what you ask. Usernames are left out. If you add a YouTube key, it's sent only to Google.</p>
   <h2>YouTube</h2>
   <p>The YouTube source uses YouTube API Services with a key you create. By using it you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. The <a href="https://policies.google.com/privacy">Google Privacy Policy</a> explains what Google does with your requests. Overheard reads public video details and public comments, stores them only in your browser, and deletes them within 30 days unless you refresh them. It never asks for access to your Google account.</p>
   <h2>Hosting</h2>

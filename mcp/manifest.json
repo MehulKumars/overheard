@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/dist/mcpb-manifest.schema.json",
+  "manifest_version": "0.3",
+  "name": "overheard",
+  "display_name": "Overheard",
+  "version": "0.0.0",
+  "description": "Find what people say about a product, company or topic, with a source for every quote.",
+  "long_description": "Overheard searches public posts on Bluesky, Hacker News, App Store reviews, Lemmy, Stack Exchange and GitHub issues, and reads whole conversations with every reply. It sorts what people say into complaints, requests, praise and more, and links every quote.\n\nIt runs on your own computer. Searches go straight from there to those services, nothing is saved, and usernames are left out. It only reads: it never posts, votes or signs in anywhere.\n\nYouTube comments work with your own free YouTube key. Reddit works only when the volunteer archive it reads from is up.",
+  "author": { "name": "Mehul Kumar", "url": "https://github.com/MehulKumars" },
+  "repository": { "type": "git", "url": "https://github.com/MehulKumars/overheard.git" },
+  "homepage": "https://mehulkumars.github.io/overheard/",
+  "documentation": "https://github.com/MehulKumars/overheard/blob/main/mcp/README.md",
+  "support": "https://github.com/MehulKumars/overheard/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "overheard-mcp.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/overheard-mcp.mjs"], "env": { "YOUTUBE_API_KEY": "${user_config.youtube_api_key}" } }
+  },
+  "tools": [],
+  "keywords": ["research", "reviews", "feedback", "hacker news", "bluesky", "lemmy"],
+  "license": "MIT",
+  "privacy_policies": ["https://mehulkumars.github.io/overheard/privacy.html"],
+  "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "node": ">=20.3.0" } },
+  "user_config": {
+    "youtube_api_key": { "type": "string", "title": "YouTube key (optional)", "description": "A free YouTube Data API v3 key, to include YouTube comments. Leave empty to go without.", "sensitive": true, "required": false, "default": "" }
+  }
+}

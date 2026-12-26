@@ -1,6 +1,7 @@
 // What the search form holds, and starting a search from it.
 import { app, go, newProject, save, resetList } from './state.js';
 import { LIVE, byId, cleanSub, names } from './sources.js';
+import { place } from './common.js';
 import { collect, importFiles } from './collect.js';
 import { openProject, free } from './projects.js';
 import { newPicks, picked } from './subreddits.js';
@@ -25,13 +26,7 @@ const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
 export const range = (when) => (when === 'pick' ? { after: form.from, before: form.to ? ymd(Date.parse(form.to) + 864e5) : '' } : { after: when ? ymd(Date.now() - Number(when) * 864e5) : '', before: '' });
 
 /** "r/notes" and "technology@lemmy.world" name a place to read whole, not words to look for. */
-export function placeIn(text) {
-  const t = text.trim();
-  const sub = /^(?:https?:\/\/(?:www\.|old\.)?reddit\.com\/)?\/?r\/(\w{2,})\/?(?:new\/?)?$/i.exec(t);
-  if (sub) return { id: 'reddit', name: `r/${cleanSub(sub[1])}`, config: { subs: cleanSub(sub[1]) } };
-  if (byId.lemmy && /^!?[\w-]+@[\w-]+(\.[\w-]+)+$/.test(t)) return { id: 'lemmy', name: t.replace(/^!/, ''), config: { community: t.replace(/^!/, '') } };
-  return null;
-}
+export const placeIn = (text) => place(text, !!byId.lemmy);
 
 async function begin(project, jobs) {
   if (!(await free())) return false;
