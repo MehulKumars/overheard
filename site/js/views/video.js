@@ -53,10 +53,9 @@ export default async function view(el) {
     go.textContent = 'Stop';
     bar.hidden = false;
     const src = URL.createObjectURL(f);
-    const video = h('video', { muted: true, playsinline: true, preload: 'auto' });
+    const video = h('video', { src, muted: true, playsinline: true, preload: 'auto' });
     video.muted = true;
     try {
-      video.src = src;
       await new Promise((ok, no) => { video.onloadeddata = ok; video.onerror = () => no(new Error('This browser can\'t play that video. MP4 (H.264) and WebM work everywhere.')); });
       if (!video.videoWidth) throw new Error('That file has sound but no picture.');
       // Recordings made in a browser often don't know their own length until you seek past the end.

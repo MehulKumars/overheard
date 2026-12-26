@@ -29,8 +29,8 @@ const swap = {
 await rm(path.join(here, 'dist'), { recursive: true, force: true });
 await mkdir(path.join(client, 'css'), { recursive: true });
 /** The app's page is the site's page, without the parts that only make sense on a website. */
-const page = (await readFile(path.join(site, 'app', 'index.html'), 'utf8'))
-  .replace(/<!--[^>]*-->\n/g, '').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n/, '').replace(/<link rel="(icon|manifest|describedby)"[^>]*>\n/g, '').replace(/<meta name="robots"[^>]*>\n/, '')
+const WEBSITE_ONLY = /^(<!--|<meta http-equiv="Content-Security-Policy"|<meta name="robots"|<link rel="(icon|manifest|describedby)")/;
+const page = (await readFile(path.join(site, 'app', 'index.html'), 'utf8')).split('\n').filter((line) => !WEBSITE_ONLY.test(line)).join('\n')
   .replaceAll('../css/', 'css/').replaceAll('../js/', 'js/');
 await Promise.all([
   writeFile(path.join(client, 'app.html'), page),

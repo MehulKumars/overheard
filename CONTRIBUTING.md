@@ -79,6 +79,7 @@ For maintainers.
 
 1. Add the new version to the top of [CHANGELOG.md](CHANGELOG.md), and set the same number in `engine/Cargo.toml` and `mcp/package.json`. A test checks that they match.
 2. Push to `main` and wait for the tests.
-3. Run [**Make a release**](https://github.com/MehulKumars/overheard/actions/workflows/release.yml). It tests everything again, builds the files, signs them and publishes the notes.
+3. Run [**Test the MCP server**](https://github.com/MehulKumars/overheard/actions/workflows/mcp.yml) by hand. That's the one that also tries it on a Mac.
+4. Run [**Make a release**](https://github.com/MehulKumars/overheard/actions/workflows/release.yml). It tests everything again, builds the files, signs them and publishes the notes.
 
 The website doesn't wait for a release. Every change to `main` that passes its tests goes live.

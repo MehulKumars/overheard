@@ -2,10 +2,12 @@
 
 How Overheard works, from the outside in. For why it's made this way, see [how it was built](how-it-was-built.md).
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/overview-dark.webp">
   <img src="img/overview.webp" alt="Three columns: the website, the version inside Reddit, and AI assistants. Each fetches posts its own way, and all three pass them to the same WebAssembly engine, which sends back answers.">
 </picture>
+</p>
 
 There are three ways to use it, and they share almost everything. What differs is where the posts come from and what gets saved.
 
@@ -20,10 +22,12 @@ There's no Overheard server. The website is a folder of plain files that any web
 
 ## The website
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/website-dark.webp">
   <img src="img/website.webp" alt="The website's parts. Screens start a search. Collecting asks each service, passes posts to the engine and saves a compressed copy. Screens put questions to the engine and draw its answers.">
 </picture>
+</p>
 
 Everything is plain JavaScript modules with no framework and no build step, about 2,700 lines. The page asks the engine a question in JSON and draws the answer. It never searches or counts anything itself.
 
@@ -204,7 +208,7 @@ The seven tools are written once, in [`assistant.js`](../site/js/assistant.js). 
 ```mermaid
 flowchart LR
   push["A change to main"] --> test["<b>Test</b><br>engine, app, command line<br>and documents"]
-  push --> mcp["<b>MCP server</b><br>Linux, Windows, macOS"]
+  push --> mcp["<b>MCP server</b><br>Linux, Windows"]
   push --> reddit["<b>Reddit app</b><br>Linux, Windows"]
   test --> browsers["<b>Open it</b> in Chrome,<br>Firefox and Safari's engine"] --> publish["<b>Publish</b>"] --> live["<b>Open the live site</b><br>in all three browsers,<br>and offline"]
   weekly["Every Monday"] --> real["<b>Ask the real services</b><br>are they still answering?"]

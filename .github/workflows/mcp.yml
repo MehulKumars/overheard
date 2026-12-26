@@ -18,11 +18,10 @@ jobs:
         include:
           - { os: ubuntu-latest, node: 24 }
           - { os: windows-latest, node: 24 }
-          - { os: macos-latest, node: 24 }
           # The oldest version it promises to work with.
           - { os: ubuntu-latest, node: 20 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: mcp
@@ -33,5 +32,22 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm test
+  # GitHub often has no Mac free, and gives up after a while. So this one runs when it's started by hand, before a release.
+  mac:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - run: npm ci
       - run: npm test

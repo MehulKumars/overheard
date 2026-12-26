@@ -76,10 +76,10 @@ Reports are sized for a chosen number of words, with a numbered source for every
 
 | What | How |
 | --- | --- |
-| The engine | 63 tests in Rust, including thousands of damaged files |
+| The engine | 64 tests in Rust, including thousands of damaged files |
 | The website | 30 tests that use the real app in a real browser, with every outside service imitated |
 | The Reddit app | 13 tests with Reddit's real library, on top of an imitation of Reddit |
-| The MCP server | 12 tests with the official MCP client, on three operating systems |
+| The MCP server | 12 tests with the official MCP client, on Linux and Windows for every change, and on a Mac before a release |
 | The command line | 12 tests |
 | The live site | Opened after every update in Chrome, Firefox and Safari's engine |
 | The real services | Asked every Monday whether they still answer |

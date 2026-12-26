@@ -11,7 +11,7 @@ pub struct Hint {
     pub site: String,
     pub url: String,
     pub title: String,
-    pub salt: u64,
+    pub salt: Option<u64>,
     pub now: i64,
 }
 
@@ -82,7 +82,8 @@ fn id_text(v: &Value, k: &str) -> String {
     }
 }
 
-pub fn voice(salt: u64, src: &str, name: &str) -> u32 {
+pub fn voice(salt: Option<u64>, src: &str, name: &str) -> u32 {
+    let Some(salt) = salt else { return 0 };
     if name.is_empty() || matches!(name, "[deleted]" | "[removed]" | "None") {
         return 0;
     }
@@ -1520,7 +1521,7 @@ mod tests {
         o
     }
     fn named(n: &str) -> Hint {
-        Hint { name: n.into(), salt: 7, now: 1_700_000_000, ..Hint::default() }
+        Hint { name: n.into(), salt: Some(std::process::id().into()), now: 1_700_000_000, ..Hint::default() }
     }
 
     #[test]

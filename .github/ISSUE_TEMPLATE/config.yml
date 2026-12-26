@@ -1,8 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security problem
-    url: https://github.com/MehulKumars/overheard/security/policy
-    about: Please don't describe it in a public issue. This explains how to report it privately.
   - name: How do I use it?
     url: https://github.com/MehulKumars/overheard/tree/main/docs
     about: The documentation has a picture and an explanation of every page.

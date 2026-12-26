@@ -22,10 +22,12 @@
   <a href="docs/README.md">Documentation</a>
 </p>
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/screen-posts-dark.webp">
   <img src="docs/img/screen-posts.webp" alt="A list of posts on the left, and on the right one conversation with its replies nested below">
 </picture>
+</p>
 
 Overheard searches Bluesky, Hacker News, App Store reviews, Lemmy, Stack Exchange, GitHub, YouTube and Reddit. You read the conversations, see the gist, and export a report where every quote links back to its source.
 
@@ -56,10 +58,12 @@ There's also a [video tool](https://mehulkumars.github.io/overheard/app/#/video)
 
 ## How it works
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/overview-dark.webp">
   <img src="docs/img/overview.webp" alt="Three columns: the website, the version inside Reddit, and AI assistants. Each fetches posts its own way, and all three pass them to the same WebAssembly engine, which sends back answers.">
 </picture>
+</p>
 
 One engine, written in Rust and compiled to WebAssembly, does the reading, searching and counting in all three. In our test, fifty thousand posts loaded and indexed in about two and a half seconds, and searches after that took milliseconds.
 
@@ -69,10 +73,12 @@ One engine, written in Rust and compiled to WebAssembly, does the reading, searc
 
 Everything Overheard shows was written by strangers, so nothing that arrives is trusted.
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/security-dark.webp">
   <img src="docs/img/security.webp" alt="Posts, files and links come in from outside through a barrier: the browser blocks any address that isn't on Overheard's list. The page passes posts to a sealed engine. What you take away passes a last check.">
 </picture>
+</p>
 
 - Usernames become codes as soon as a post is read.
 - The browser blocks connections to anything but the listed services.

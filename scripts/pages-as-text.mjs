@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 const site = new URL('../site/', import.meta.url);
 const base = 'https://mehulkumars.github.io/overheard/';
-const plain = (s) => s.replace(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g, (_, to, t) => `[${t}](${new URL(to, base).href})`).replace(/<\/?code>/g, '`').replace(/<[^>]+>/g, '').replaceAll('&amp;', '&').trim();
+const plain = (s) => s.replace(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g, (_, to, t) => `[${t}](${new URL(to, base).href})`).replace(/<\/?code>/g, '`').split(/<[^>]+>/).join('').replaceAll('&amp;', '&').trim();
 
 export async function privacy() {
   const page = await readFile(new URL('privacy.html', site), 'utf8');

@@ -29,7 +29,8 @@ pub struct Engine {
     reach: Option<(String, String, Reach)>,
     words: Words,
     watcher: Watcher,
-    salt: u64,
+    /// Set by `reset`. Until then nobody gets a code, because one made without a secret could be guessed.
+    salt: Option<u64>,
 }
 
 /// Conditions applied while reading a large archive, so only matching lines take up memory.
@@ -73,7 +74,7 @@ impl Engine {
             reach: None,
             words: Words::load(),
             watcher: Watcher::default(),
-            salt: 0,
+            salt: None,
         }
     }
 
@@ -317,7 +318,7 @@ impl Engine {
             "reset" => {
                 let salt = text_of(r, "salt").to_string();
                 *self = Engine { words: std::mem::replace(&mut self.words, Words::load()), ..Engine::new() };
-                self.salt = crate::doc::fnv(0, &salt);
+                self.salt = Some(crate::doc::fnv(0, &salt));
                 json!({})
             }
             "ingest" => self.ingest(r, data)?,
@@ -593,8 +594,24 @@ mod tests {
     }
 
     #[test]
+    fn nobody_gets_a_code_without_a_secret() {
+        let post = br#"{"id":"a","title":"One","subreddit":"s","author":"ann","created_utc":1714564800}"#;
+        let code = |salt: Option<&str>| {
+            let mut e = Engine::new();
+            if let Some(s) = salt {
+                json_of(e.call(&json!({"op": "reset", "salt": s}), &[]));
+            }
+            json_of(e.call(&json!({"op": "ingest", "name": "a.jsonl", "batch": 1}), post));
+            e.docs[0].voice
+        };
+        assert_eq!(code(None), 0);
+        assert!(code(Some("x")) != 0 && code(Some("x")) != code(Some("y")));
+    }
+
+    #[test]
     fn a_noisy_account_gets_one_row() {
         let mut e = Engine::new();
+        json_of(e.call(&json!({"op": "reset", "salt": "x"}), &[]));
         let ad = |i: i64| {
             format!(
                 r#"{{"id":"ad{i}","title":"Job {i} at Handshake AI","selftext":"","subreddit":"jobs","author":"bot9","score":1,"created_utc":{}}}"#,

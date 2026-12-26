@@ -2,10 +2,12 @@
 
 What Overheard protects against, how, and where it falls short. To report a problem, see [the security policy](../SECURITY.md).
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/security-dark.webp">
   <img src="img/security.webp" alt="Posts, files and links come in from outside through a barrier: the browser blocks any address that isn't on Overheard's list. The page passes posts to a sealed engine. What you take away passes a last check.">
 </picture>
+</p>
 
 The main risk is simple: **everything Overheard shows was written by strangers.** So nothing that arrives is trusted, whether it comes from a service or a file.
 

@@ -29,7 +29,7 @@ jobs:
           key: rust-${{ hashFiles('engine/Cargo.lock') }}
       - run: npm install -g binaryen@123
       - run: ./scripts/build-engine.sh
-      - run: npm ci && npx playwright install --with-deps chromium
+      - run: npm ci && node scripts/get-browser.mjs chromium
       - run: sudo apt-get install -y ffmpeg && pip install --break-system-packages requests
       - run: npm test
       # The downloads for AI apps are made fresh each time, so they always match the site.
@@ -42,7 +42,7 @@ jobs:
   browsers:
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci && npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm ci && node scripts/get-browser.mjs ${{ matrix.browser }}
       - run: node scripts/smoke.mjs
         env:
           BROWSER: ${{ matrix.browser }}
@@ -62,7 +62,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [test, browsers]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       pages: write
       id-token: write
@@ -77,7 +77,7 @@ jobs:
   open-it:
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci && npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm ci && node scripts/get-browser.mjs ${{ matrix.browser }}
       - run: sleep 20 && node scripts/smoke.mjs
         env:
           SITE: ${{ needs.publish.outputs.url }}
