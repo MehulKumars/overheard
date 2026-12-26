@@ -1,6 +1,7 @@
 // Finding subreddits while someone types, and letting them choose.
 import { h, fill } from './dom.js';
 import { findSubreddits, obvious, archiveState, cleanSub, names } from './sources.js';
+import { within } from './common.js';
 
 export const members = (n) => (n ? Intl.NumberFormat('en', { notation: 'compact' }).format(n) : '');
 
@@ -58,7 +59,7 @@ export function subredditPicker(p, { onchange = () => {}, label = 'Subreddits', 
       if (!up) { Object.assign(p, { words, found: [], state: 'down' }); draw(); onchange(); return; }
       p.state = 'looking';
       draw();
-      const found = await findSubreddits(words, { signal: AbortSignal.timeout(15000) }).catch(() => []);
+      const found = await findSubreddits(words, { signal: within(15000) }).catch(() => []);
       if (mine !== turn) return;
       Object.assign(p, { words, found, state: found.length ? 'found' : 'none' });
       showAll = false;

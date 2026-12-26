@@ -2,7 +2,7 @@
 // nothing is written to disk, and closing the assistant forgets it all.
 import { engine } from '../../site/js/engine-core.js';
 import { LIVE, byId, byPrefix, Plain, names } from '../../site/js/sources.js';
-import { place } from '../../site/js/common.js';
+import { place, within } from '../../site/js/common.js';
 import { Ask, PLATFORMS } from '../../site/js/assistant.js';
 import bytes from '../../site/engine.wasm';
 
@@ -63,7 +63,7 @@ async function collect(run, src, config, s, { signal, say }) {
     }
     run.state = 'done';
     if (src.id === 'reddit') {
-      const { days } = await src.check({ signal: AbortSignal.timeout(8000) }).catch(() => ({}));
+      const { days } = await src.check({ signal: within(8000) }).catch(() => ({}));
       if (days > 1) run.note = `The archive is behind: its newest post is ${days} days old.`;
     }
   } catch (e) {
@@ -92,14 +92,14 @@ export function desk({ patience = PATIENCE } = {}) {
         if (!run || s.tried.has(conversation) || run.state === 'failed') return false;
         s.tried.add(conversation);
         let changed = 0;
-        for await (const step of src.open(conversation, { signal: AbortSignal.any([signal, AbortSignal.timeout(40000)]), key: src.id === 'youtube' ? key() : null })) { const r = await take(call, run.batch, topic, step); changed += r.added + (r.already ?? 0); }
+        for await (const step of src.open(conversation, { signal: within(40000, signal), key: src.id === 'youtube' ? key() : null })) { const r = await take(call, run.batch, topic, step); changed += r.added + (r.already ?? 0); }
         return changed > 0;
       },
     };
     searches.set(s.id, s);
     // Each one holds a few megabytes. The oldest makes way.
     for (const id of searches.keys()) if (searches.size > KEEP) searches.delete(id);
-    const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(patience * 1000)]);
+    const signal = within(patience * 1000, ctx.signal);
     await Promise.all(jobs.map(([id, config], i) => collect(s.runs[i], byId[id], config, s, { signal, say: ctx.say })));
     ctx.signal.throwIfAborted();
     return s;
@@ -127,7 +127,7 @@ export function desk({ patience = PATIENCE } = {}) {
     },
     check: ({ signal }) => Promise.all(LIVE.map(async (src) => {
       if (src.id === 'youtube' && !key()) return { platform: src.id, text: WORDED.key };
-      const text = await src.check({ signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]), key: key() }).then((r) => r.text, (e) => (src.id === 'reddit' ? WORDED.down : e instanceof Plain ? e.message : 'Not answering.'));
+      const text = await src.check({ signal: within(15000, signal), key: key() }).then((r) => r.text, (e) => (src.id === 'reddit' ? WORDED.down : e instanceof Plain ? e.message : 'Not answering.'));
       return { platform: src.id, text };
     })).then((all) => all.filter((x) => x.platform in PLATFORMS)),
   };

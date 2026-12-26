@@ -14,8 +14,11 @@ What changed for people who use Overheard. The website always runs the newest ve
 
 - Big Reddit archives (`.zst`) no longer stop the engine. An archive that unpacks to more than about 1 GB is read in full when it can be. When it can't, you get everything up to that point and a note about how to read the rest.
 
+- On Node.js 20, the MCP server could wait forever for a platform that had stopped answering. It now always gives up in time.
+
 **Security**
 
+- Links in files you open are checked before they can be clicked, on every screen. A tampered file could put a bad address behind one of them.
 - Updated the library that unpacks `.zst` files. A small, specially made file could use up the browser tab's memory ([RUSTSEC-2026-0344](https://rustsec.org/advisories/RUSTSEC-2026-0344)). It couldn't read or change anything.
 - Replaced two packages with known holes in the tools used to build the project. Neither was ever part of what people download.
 - Every file type the app opens is now tested with thousands of damaged files each time the code changes.

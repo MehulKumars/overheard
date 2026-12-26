@@ -1,0 +1,23 @@
+name: A platform isn't working, or is missing
+description: One of the places Overheard reads has stopped answering, or you'd like it to read another.
+labels: [source]
+body:
+  - type: input
+    id: platform
+    attributes:
+      label: Which platform?
+      placeholder: Bluesky, Lemmy, or one that isn't there yet
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong, or what would you use it for?
+      description: "If it stopped working, paste what **Settings > Check they're answering** says about it."
+    validations:
+      required: true
+  - type: input
+    id: rules
+    attributes:
+      label: For a new platform, is there an official way to read it?
+      description: A link to its API or its rules, if you have one. Overheard only uses ways in that a platform allows.

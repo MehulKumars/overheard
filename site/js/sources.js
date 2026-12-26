@@ -2,7 +2,7 @@
 //   run    an async generator that yields one reply at a time, so everything fetched before an error or a stop is kept
 //   open   fetches the rest of one conversation, when someone opens it
 //   link   the same search on the service's own site, for when the service can't be reached from here
-import { Plain, sleep, get, url, list, epoch, iso, glue, names, many, spellings, ENOUGH, about, busiest, together, each, cleanSub, VAGUE, obvious } from './common.js';
+import { Plain, sleep, within, get, url, list, epoch, iso, glue, names, many, spellings, ENOUGH, about, busiest, together, each, cleanSub, VAGUE, obvious } from './common.js';
 export { Plain, names, cleanSub, obvious };
 
 const ARCTIC = 'https://arctic-shift.photon-reddit.com/api';
@@ -66,7 +66,7 @@ async function* wholeSubreddit(sub, c, x, limit = WHOLE_LIMIT) {
 /** Ask the archive whether it's up before relying on it, at most once every five minutes. */
 let archive = null;
 export function archiveState() {
-  if (!archive || Date.now() - archive.at > 3e5) archive = { at: Date.now(), done: REDDIT.check({ signal: AbortSignal.timeout(12000) }).then((r) => ({ up: true, ...r }), () => ({ up: false })) };
+  if (!archive || Date.now() - archive.at > 3e5) archive = { at: Date.now(), done: REDDIT.check({ signal: within(12000) }).then((r) => ({ up: true, ...r }), () => ({ up: false })) };
   return archive.done;
 }
 

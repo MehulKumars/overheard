@@ -45,3 +45,14 @@ test('workflows run other people\'s code only at exact versions, with a time lim
     assert.match(text, /^permissions:\n {2}contents: read$/m, `${f}: starts with more access than reading`);
   }
 });
+
+test('nothing in the app can turn text into HTML or code', () => {
+  const files = execFileSync('git', ['ls-files', 'site/js', 'reddit-app/src', 'mcp/src'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter((f) => /\.m?js$/.test(f));
+  assert.ok(files.length > 20);
+  for (const f of files) assert.doesNotMatch(read(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|srcdoc|\beval\(|new Function/, f);
+});
+
+test('time limits don\'t rely on something Node 20 can forget', () => {
+  const files = execFileSync('git', ['ls-files', 'site/js', 'reddit-app/src', 'mcp/src'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter((f) => /\.m?js$/.test(f));
+  for (const f of files) assert.doesNotMatch(read(f), /AbortSignal\.(any|timeout)\(/, `${f}: use within() from common.js`);
+});

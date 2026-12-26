@@ -1,5 +1,5 @@
 // One conversation: the post, then every reply, as deep as they go.
-import { h, fill, marked, day, ago, num, count, icon, outLink, toast, SOURCES } from '../dom.js';
+import { h, fill, marked, day, ago, num, count, icon, outLink, toast, SOURCES, safeUrl } from '../dom.js';
 import { app, ask, pinned, togglePin, go } from '../state.js';
 import { complete } from '../collect.js';
 
@@ -58,7 +58,8 @@ export async function reader(el, id, fresh) {
     const passing = app.project.about && !first.on && replies.some((r) => r.on);
     const shown = passing && !everything ? relevant(replies) : replies;
     const transcript = first.kind === 'transcript';
-    const link = post?.url || first.url;
+    // A tampered file could put anything here.
+    const link = safeUrl(post?.url) ?? safeUrl(first.url);
     fill(el, h('article.reader', {},
       h('button.back', { type: 'button', onclick: () => go('results') }, icon('back'), 'Posts'),
       h('header', {},

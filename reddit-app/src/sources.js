@@ -1,5 +1,5 @@
 // Where posts come from inside Reddit: Reddit itself, live, through this app's own server (server.mjs).
-import { Plain, sleep, url, list, epoch, glue, names, many, spellings, about, busiest, together, cleanSub, VAGUE, obvious } from '../../site/js/common.js';
+import { Plain, sleep, within, url, list, epoch, glue, names, many, spellings, about, busiest, together, cleanSub, VAGUE, obvious } from '../../site/js/common.js';
 export { Plain, names, cleanSub, obvious };
 
 /** Ask our server, and wait and try again when Reddit is busy. */
@@ -7,7 +7,7 @@ async function ask(path, question, { signal, say = () => {}, salt, tries = 4 }) 
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
-      res = await fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...question, salt }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(40000)]) : AbortSignal.timeout(40000) });
+      res = await fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...question, salt }), signal: within(40000, signal) });
     } catch (e) {
       if (signal?.aborted) throw signal.reason;
       if (attempt < Math.min(2, tries - 1)) { await sleep(1500 * (attempt + 1), signal); continue; }

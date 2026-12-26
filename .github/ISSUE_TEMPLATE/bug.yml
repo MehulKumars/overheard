@@ -1,0 +1,41 @@
+name: Something's broken
+description: It crashed, showed an error, or did something you didn't expect.
+labels: [bug]
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - The website
+        - Inside Reddit
+        - An AI assistant (MCP server)
+        - The command-line tool
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected instead. A screenshot helps.
+      placeholder: |
+        1. I searched for …
+        2. I pressed …
+        3. It said …
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Any error message?
+      description: Copy the exact words, from the page or the window.
+      render: text
+  - type: input
+    id: with
+    attributes:
+      label: What are you using?
+      placeholder: Chrome on Windows 11, or Claude on a Mac
+  - type: markdown
+    attributes:
+      value: Everything here is public. Please leave out keys, passwords and anything private.

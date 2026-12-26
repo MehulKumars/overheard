@@ -1,5 +1,5 @@
 // Talks to the built server the way AI apps do, with the official client, over standard input and output.
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -14,12 +14,17 @@ const file = path.join(here, 'dist', 'overheard-mcp.mjs');
 const web = pathToFileURL(path.join(here, 'test', 'fake-web.mjs')).href;
 const run = { command: process.execPath, args: ['--import', web, file] };
 
+/** Whatever a test leaves open is closed after it, so a failure is reported instead of keeping everything waiting. */
+const open = new Set();
+afterEach(async () => { await Promise.all([...open].map((c) => c.close().catch(() => {}))); open.clear(); });
+
 async function connect(env = {}, options = {}) {
   const client = new Client({ name: 'test', version: '1.0.0' }, options);
   const transport = new StdioClientTransport({ ...run, env: { ...process.env, ...env }, stderr: 'pipe' });
+  open.add(client);
   await client.connect(transport);
   const call = async (name, args = {}, o) => { const r = await client.callTool({ name, arguments: args }, o); return { text: r.content[0].text, bad: !!r.isError }; };
-  return { client, call, close: () => client.close() };
+  return { client, call, close: () => { open.delete(client); return client.close(); } };
 }
 /** Like assert.match, without printing pages of text when it fails. */
 const has = (t, re, why = '') => assert.ok(re.test(t), `${why || 'missing'}: ${re} in ${t.slice(0, 500)}`);

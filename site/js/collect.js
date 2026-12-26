@@ -1,6 +1,7 @@
 // Fetching posts and opening files.
 import { app, save, saveBatch, loaded } from './state.js';
 import { byId, byPrefix, describe, archiveState, Plain } from './sources.js';
+import { within } from './common.js';
 import { store } from './store.js';
 import { host } from './host.js';
 import { toast, count } from './dom.js';
@@ -133,7 +134,7 @@ export async function complete(thread) {
   let added = 0;
   let changed = 0;
   try {
-    for await (const { data, hint } of src.open(thread, { signal: AbortSignal.timeout(host.reddit ? 120000 : 40000), salt: p.salt, key: src.id === 'youtube' ? await store.setting('youtube-key') : null })) {
+    for await (const { data, hint } of src.open(thread, { signal: within(host.reddit ? 120000 : 40000), salt: p.salt, key: src.id === 'youtube' ? await store.setting('youtube-key') : null })) {
       if (app.project !== p) return false;
       const r = await app.engine.call('ingest', { name: 'reply.json', batch: b.id, ...hint }, { data: encoder.encode(JSON.stringify(data)) }).catch(() => ({ added: 0, already: 0 }));
       added += r.added;

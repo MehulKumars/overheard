@@ -1,5 +1,6 @@
 import { h, fill, toast, confirmBox } from '../dom.js';
 import { LIVE } from '../sources.js';
+import { within } from '../common.js';
 import { store } from '../store.js';
 import { host } from '../host.js';
 
@@ -19,7 +20,7 @@ export default async function view(el) {
       const cell = checks.children[i].lastElementChild;
       cell.textContent = 'Checking…';
       cell.style.color = '';
-      try { const r = await s.check({ signal: AbortSignal.timeout(25000), key }); cell.textContent = r.text; if (r.ok === false) cell.style.color = 'var(--bad)'; } catch (err) { cell.textContent = err.name === 'TimeoutError' ? 'No answer.' : err.message; cell.style.color = 'var(--bad)'; }
+      try { const r = await s.check({ signal: within(25000), key }); cell.textContent = r.text; if (r.ok === false) cell.style.color = 'var(--bad)'; } catch (err) { cell.textContent = err.name === 'TimeoutError' ? 'No answer.' : err.message; cell.style.color = 'var(--bad)'; }
     }));
     document.getElementById('check').disabled = false;
   };

@@ -595,6 +595,21 @@ test('a search can be stopped, updated later, and found again', async () => {
   await done();
 });
 
+test('a tampered file can\'t add code, pictures or dangerous links to the page', async () => {
+  const { page, asked, done } = await open({ errors: ['Failed to load resource'] });
+  await start(page);
+  const nasty = '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>[x](javascript:window.hacked=1)';
+  const doc = { id: 'hn:1', src: 'hackernews', kind: 'post', thread: 'hn:1', title: `Title ${nasty}`, body: `Body ${nasty}`, community: nasty, url: 'javascript:window.hacked=1', links: ['javascript:window.hacked=1'], created: 1750000000 };
+  await add(page, 'export.jsonl', `${JSON.stringify(doc)}\n${JSON.stringify({ ...doc, id: 'hn:2', kind: 'comment', parent: 'hn:1', title: '' })}\n`);
+  await page.locator('.rows a').first().click();
+  await page.waitForSelector('.reader:has-text("Body")');
+  const seen = () => page.evaluate(() => ({ hacked: window.hacked, bad: document.querySelectorAll('main img, main script, a[href^="javascript"]').length, shown: document.querySelector('main').innerText.includes('<script>') }));
+  assert.deepEqual(await seen(), { hacked: undefined, bad: 0, shown: true });
+  for (const hash of ['#/results/overview', '#/report']) { await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(600); assert.equal((await seen()).bad, 0, hash); }
+  assert.ok(asked.every((u) => u.includes('subreddit=AskReddit')), 'nothing was fetched because of the file');
+  await done();
+});
+
 test('files: archives, exports, pages, spreadsheets, transcripts and junk', async () => {
   const { page, asked, done } = await open({ route: (u) => (u.pathname.endsWith('/posts/ids') ? { data: u.searchParams.get('ids').split(',').map((id) => post(id.replace('t3_', ''), 'A saved post')) } : { data: [post('q', 'x', { created_utc: now / 1000 })] }) });
   await start(page);

@@ -3,7 +3,7 @@
 // https://developer.chrome.com/docs/ai/webmcp/imperative-api
 import { app, ask, itemCount } from './state.js';
 import { LIVE, Plain } from './sources.js';
-import { place } from './common.js';
+import { place, within } from './common.js';
 import { complete, watchRuns } from './collect.js';
 import { form, remember, startSearch, startWhole } from './search.js';
 import { newPicks } from './subreddits.js';
@@ -66,8 +66,7 @@ const desk = {
   check: ({ signal }) => Promise.all(LIVE.map(async (src) => {
     const key = src.id === 'youtube' ? await store.setting('youtube-key').catch(() => null) : null;
     if (src.id === 'youtube' && !key) return { platform: src.id, text: 'Not connected. The person can add a free key in Settings.' };
-    const wait = AbortSignal.timeout(15000);
-    return { platform: src.id, text: await src.check({ signal: signal ? AbortSignal.any([signal, wait]) : wait, key }).then((r) => r.text, (e) => (e instanceof Plain ? e.message : 'Not answering.')) };
+    return { platform: src.id, text: await src.check({ signal: within(15000, signal), key }).then((r) => r.text, (e) => (e instanceof Plain ? e.message : 'Not answering.')) };
   })),
 };
 

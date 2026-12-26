@@ -8,6 +8,21 @@ export const sleep = (ms, signal) => new Promise((ok, no) => {
   signal?.addEventListener('abort', () => { clearTimeout(t); no(signal.reason); }, { once: true });
 });
 
+/**
+ * A signal that stops after `ms`, or as soon as `signal` does. AbortSignal.any does the same in one line, but
+ * Node 20 can forget it when it tidies up memory, and then a service that hangs is never given up on.
+ */
+export function within(ms, signal) {
+  const c = new AbortController();
+  const end = (why) => { clearTimeout(clock); signal?.removeEventListener('abort', stop); c.abort(why); };
+  const stop = () => end(signal.reason);
+  const clock = setTimeout(() => end(new DOMException('That took too long.', 'TimeoutError')), ms);
+  // Outside a browser, a clock that's still running would keep the program from closing.
+  clock.unref?.();
+  if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop);
+  return c.signal;
+}
+
 const lastCall = new Map();
 
 /** Fetch JSON politely: spaced out, retried when the server is busy, and explained when it fails. */
@@ -18,7 +33,7 @@ export async function get(url, { name, gap = 250, signal, say = () => {}, explai
     lastCall.set(host, Date.now() + Math.max(0, wait));
     if (wait > 0) await sleep(wait, signal);
     let res;
-    try { res = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000), credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch (e) {
+    try { res = await fetch(url, { signal: within(45000, signal), credentials: 'omit', referrerPolicy: 'no-referrer' }); } catch (e) {
       if (signal?.aborted) throw signal.reason;
       if (attempt < Math.min(2, tries - 1) && navigator.onLine !== false) { say(`${name} didn't answer. Trying again…`); await sleep(2000 * (attempt + 1), signal); continue; }
       throw new Plain(navigator.onLine === false ? 'You\'re offline.' : `${name} isn't answering. It may be down, or blocked by your network or an extension.`);

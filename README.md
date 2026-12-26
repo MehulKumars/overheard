@@ -1,95 +1,120 @@
-# Overheard
+<p align="center">
+  <a href="https://mehulkumars.github.io/overheard/"><img src="site/icon-192.png" alt="" width="72"></a>
+</p>
 
-See what people really say about something.
+<h1 align="center">Overheard</h1>
 
-One search across Reddit, YouTube, Bluesky, Hacker News, App Store reviews, Lemmy, Stack Exchange and GitHub. Read the conversations beside the list, see the gist, and export a report that links every quote to its source. It's a static web page: the engine is Rust compiled to WebAssembly and runs in a worker in your browser. There's no server, no account and no tracking.
+<p align="center">
+  See what people really say about something.<br>
+  One search across the places people talk, with a source for every quote.
+</p>
 
-**For live Reddit, there's a second version that runs inside Reddit itself**, on Reddit's own platform for apps: the newest posts from all of Reddit or the subreddits you pick, and every reply under them. No API key. [How to start it](reddit-app/README.md#running-your-own-copy).
+<p align="center">
+  <a href="https://github.com/MehulKumars/overheard/actions/workflows/site.yml"><img src="https://github.com/MehulKumars/overheard/actions/workflows/site.yml/badge.svg?branch=main" alt="Test and publish"></a>
+  <a href="https://github.com/MehulKumars/overheard/releases/latest"><img src="https://img.shields.io/github/v/release/MehulKumars/overheard?label=release&color=ffe83d" alt="Newest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-ffe83d" alt="MIT licence"></a>
+</p>
+
+<p align="center">
+  <b><a href="https://mehulkumars.github.io/overheard/app/">Open the app</a></b> &nbsp;|&nbsp;
+  <a href="https://mehulkumars.github.io/overheard/app/#/sample">Look at an example</a> &nbsp;|&nbsp;
+  <a href="mcp/README.md">Add it to an AI assistant</a> &nbsp;|&nbsp;
+  <a href="docs/README.md">Documentation</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/screen-posts-dark.webp">
+  <img src="docs/img/screen-posts.webp" alt="A list of posts on the left, and on the right one conversation with its replies nested below">
+</picture>
+
+Overheard searches Bluesky, Hacker News, App Store reviews, Lemmy, Stack Exchange, GitHub, YouTube and Reddit. You read the conversations, see the gist, and export a report where every quote links back to its source.
+
+It's free and open source. There's no account, no tracking and no server: everything runs in your browser and stays there.
+
+## Three ways to use it
+
+| | Best for | Start |
+| --- | --- | --- |
+| **On the web** | Searching many places at once | [Open the app](https://mehulkumars.github.io/overheard/app/) |
+| **Inside Reddit** | Live Reddit: the newest posts and every reply. It's new, and hasn't been tried on Reddit itself yet. | [Start your own copy](reddit-app/README.md#running-your-own-copy) |
+| **In an AI assistant** | Asking Claude, Cursor, Codex and others in your own words | [Set it up](mcp/README.md#set-it-up) |
 
 ![Typing a name, choosing from the subreddits it found, and opening a conversation with its replies](site/img/reddit.webp)
 
-*The Reddit version, with invented posts.*
-
-**[Open Overheard](https://mehulkumars.github.io/overheard/app/)** or **[look at an example](https://mehulkumars.github.io/overheard/app/#/sample)**
-
-![A list of posts on the left, and on the right one conversation with its replies nested below](site/img/app.webp)
-
-**AI assistants can use it too.** Its [MCP server](mcp/README.md) lets Claude, Cursor, Codex and others search, read whole conversations and quote people with links. [Set it up](mcp/README.md#set-it-up).
+*The version inside Reddit, with invented posts.*
 
 ## What it does
 
-**Finds the name, not the words.** Search services match loosely, so "handshake ai" brings back posts about network handshakes and about AI. Overheard checks every post and shows the ones that name Handshake AI (or HandshakeAI, or handshake-ai), newest first. Posts that only share the words are one click away. If it goes by two names, write `Handshake AI or HAI`.
+- **Finds the name, not just the words.** Search services match loosely, so "handshake ai" brings back posts about network handshakes. Overheard checks each post, shows the ones that really name Handshake AI, newest first, and keeps the rest one click away. If it goes by two names, write `Handshake AI or HAI`.
+- **Finds the subreddits.** As you type, it lists the subreddits named after your search and ticks the obvious ones.
+- **Gets whole communities.** Every post, every reply and the replies to those, between any two dates, up to 100,000 at a time.
+- **Sums it up.** What people complain about, ask for and praise, each with a quote. Counts are of people, not posts.
+- **Opens files.** Saved Reddit threads, your Reddit account export, `.jsonl` archives of any size, `.zst` archives up to about 1 GB unpacked and often more, spreadsheets and transcripts.
+- **Exports.** Reports with numbered sources, whole conversations as Markdown, CSV and JSON.
 
-**Finds the subreddits.** As you type, it lists the subreddits named after your search and ticks the obvious ones. You get everything posted in those, and the mentions from any others you pick.
+There's also a [video tool](https://mehulkumars.github.io/overheard/app/#/video) that takes a picture each time the screen changes in a recording and puts it beside the transcript.
 
-**Gets whole subreddits.** Every post, every reply, and the replies to those, between any two dates, up to 100,000 at a time. Lemmy communities work too: type `technology@lemmy.world`.
+## How it works
 
-**Sums it up.** The overview shows what people complain about, ask for and praise, each with a quote, when they said it, and what keeps coming up. Counts are of people, not posts. Click anything to narrow the list.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/overview-dark.webp">
+  <img src="docs/img/overview.webp" alt="Three columns: the website, the version inside Reddit, and AI assistants. Each fetches posts its own way, and all three pass them to the same WebAssembly engine, which sends back answers.">
+</picture>
 
-**Opens files.** Saved Reddit threads, your Reddit account export, archive dumps (`.jsonl` of any size, `.zst` up to about 1 GB unpacked, often more), spreadsheets, transcripts. Drop them on the page.
+One engine, written in Rust and compiled to WebAssembly, does the reading, searching and counting in all three. In our test, fifty thousand posts loaded and indexed in about two and a half seconds, and searches after that took milliseconds.
 
-**Exports.** A report with numbered sources, sized for people or for an AI tool. Full conversations as Markdown with replies nested. CSV and JSON.
+[Architecture](docs/architecture.md) shows each part in detail. [How it was built](docs/how-it-was-built.md) explains the choices.
 
-The filter box understands phrases, `OR`, `-exclude`, `prefix*`, and filters like `in:`, `score:>50` and `after:90d`.
+## Security and privacy
 
-There's also a [video tool](https://mehulkumars.github.io/overheard/app/#/video) that takes a screenshot each time the picture changes in a recording and places it beside the transcript.
+Everything Overheard shows was written by strangers, so nothing that arrives is trusted.
 
-## Things worth knowing
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/security-dark.webp">
+  <img src="docs/img/security.webp" alt="Posts, files and links come in from outside through a barrier: the browser blocks any address that isn't on Overheard's list. The page passes posts to a sealed engine. What you take away passes a last check.">
+</picture>
 
-- **The website can't read Reddit live.** Reddit stopped accepting requests for API access on 31 October 2026, and its User Agreement forbids scraping whether or not you're signed in. The website uses the independent Arctic Shift archive and files you already have. For live Reddit, use [Overheard inside Reddit](reddit-app/README.md).
-- **The Reddit archive may not answer.** It's run by volunteers, stopped receiving new posts on 17 December 2026, and was returning errors for every request when we last checked on 24 December. When it's down you can still attach subreddits: they wait with your search and are fetched when you open it after the archive is back. Reddit exports, saved threads and archive files work either way.
-- **Complaints, praise and so on are matched phrases, not understanding.** The patterns are English and live in [`signals.txt`](engine/src/words/signals.txt). They miss sarcasm and unusual wording, which is why the app always shows what it matched.
-- **Privacy is built in.** Usernames are hashed on arrival, posts marked as deleted are skipped, contact details are removed from reports, and the page's security policy blocks connections to anything but the listed sources.
-- **Quotes can't boss your AI around.** Hidden characters are stripped, posts that contain instructions aimed at AI tools are kept out of reports, and every report says its quotes are evidence rather than orders.
+- Usernames become codes as soon as a post is read.
+- The browser blocks connections to anything but the listed services.
+- Posts that try to give orders to AI tools are left out of reports. No filter catches them all.
+
+[Security and privacy](docs/security.md) covers the risks, what stops each one, and where it falls short. To report a problem, see the [security policy](SECURITY.md).
+
+## Good to know
+
+- **The website can't read Reddit live.** Reddit [closed its public API](docs/sources-and-rules.md#reddit) to new apps and forbids scraping. The website uses a volunteer archive that's often down, and files you already have. For live Reddit, use the version inside Reddit.
+- **Complaints, praise and so on are matched phrases, not understanding.** They're in English and miss sarcasm. The app always shows which words matched.
+- **YouTube needs your own free key.** The app explains how to get one.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Architecture](docs/architecture.md) | The parts, how data moves, and what's saved |
+| [Every page](docs/pages.md) | A map of the screens, with pictures |
+| [How it was built](docs/how-it-was-built.md) | The choices, what didn't work, and how it's tested |
+| [Security and privacy](docs/security.md) | The risks and what stops them |
+| [Sources and their rules](docs/sources-and-rules.md) | What each service allows |
+| [What else is out there](docs/landscape.md) | Similar tools, and when to choose them |
+| [MCP server](mcp/README.md), [Reddit app](reddit-app/README.md), [command line](cli/README.md) | Setting up each one |
+| [Changelog](CHANGELOG.md) | What changed |
 
 ## Run it yourself
 
-The site is plain files with no build step for the page itself.
+You need [Node.js](https://nodejs.org) 22 or later. The site is plain files, so there's nothing to build.
 
 ```bash
 git clone https://github.com/MehulKumars/overheard
 cd overheard
-node scripts/serve.mjs        # http://localhost:8080
+node scripts/serve.mjs        # then open http://localhost:8080
 ```
 
-To change the engine you need Rust, and optionally `wasm-opt` from Binaryen for a smaller file:
+To put it on your own web address, copy the `site` folder to any web host, or unpack `overheard-site.zip` from the [newest release](https://github.com/MehulKumars/overheard/releases/latest).
 
-```bash
-rustup target add wasm32-unknown-unknown
-./scripts/build-engine.sh
-```
-
-Tests:
-
-```bash
-npm install && npx playwright install chromium
-npm test                      # engine, app in a real browser, command line
-npm run live                  # asks the real services, so it needs a network
-
-cd reddit-app && npm install && npm test    # the version inside Reddit, on an imitation of Reddit
-cd mcp && npm install && npm test           # the MCP server, on made-up services
-```
-
-## Command line
-
-`cli/overheard.py` fetches archive threads and turns videos into notes from a terminal. See [cli/README.md](cli/README.md).
-
-## How it's put together
-
-```
-engine/     Rust. Importers, search index, analysis, reports. No browser code.
-site/       The front page, and the app in site/app. Plain JavaScript modules, no framework.
-mcp/        The server that lets AI assistants use it. Uses the engine and the site's sources.
-reddit-app/ The version that runs inside Reddit. Uses the engine and most of the site.
-cli/        Python command-line tool.
-tests/      Browser tests with every outside service faked, and command-line tests.
-docs/       Where the data comes from, what the rules are, and what else exists.
-```
-
-The page talks to the engine through three WebAssembly functions and JSON, so there's no generated glue code. In our test, fifty thousand posts loaded and indexed in about two and a half seconds, and searches after that took milliseconds. `.jsonl` archives are read in pieces and never loaded whole.
+Want to change something? [Contributing](CONTRIBUTING.md) covers the engine, the tests and how to add a source.
 
 ## Licence
 
-[MIT](LICENSE). The bundled typeface, Hanken Grotesk, is under the SIL Open Font License.
+[MIT](LICENSE). The typeface, Hanken Grotesk, is under the SIL Open Font License.
 
 Overheard is independent and isn't affiliated with any of the services it searches. You're responsible for following the rules of the sources you use.

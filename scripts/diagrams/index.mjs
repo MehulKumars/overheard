@@ -146,4 +146,30 @@ function security() {
   return { width: W, height: H, body: parts.join('') + lines(W, H, paths) };
 }
 
-export const DIAGRAMS = { overview, pages, security };
+/** The website's own parts, and what they pass to each other. */
+function website() {
+  const [W, H] = [1000, 470];
+  const parts = [
+    zone(0, 0, 716, 470, 'In your browser'),
+    box(24, 58, 292, 92, 'Screens', 'Draw answers. views/*.js'),
+    box(400, 58, 292, 92, 'Starting a search', 'Topic, platforms, subreddits. search.js'),
+    box(400, 208, 292, 92, 'Collecting', 'One reply at a time. collect.js'),
+    box(400, 358, 292, 92, 'Asking each service', 'Politely, and in turn. sources.js'),
+    box(24, 204, 292, 100, 'The engine', 'In a worker, so the page never freezes. engine.wasm', 'engine'),
+    box(24, 358, 292, 92, 'Saved', 'Compressed, in IndexedDB. store.js'),
+    box(792, 338, 208, 132, 'Eight services', 'Each one asked straight from your browser', 'outside'),
+    note(344, 78, 60, 'Search'), note(182, 168, 150, 'questions, answers'), note(334, 228, 50, 'posts'), note(558, 320, 100, 'replies'), note(720, 380, 68, 'requests', 'mid'),
+  ];
+  const paths = [
+    arrow([[318, 104], [398, 104]]),
+    arrow([[546, 152], [546, 206]]),
+    arrow([[546, 302], [546, 356]], { both: true }),
+    arrow([[398, 254], [318, 254]]),
+    arrow([[170, 152], [170, 202]], { both: true }),
+    arrow([[398, 280], [360, 280], [360, 404], [318, 404]], { both: true }),
+    arrow([[694, 404], [790, 404]], { both: true }),
+  ];
+  return { width: W, height: H, body: parts.join('') + lines(W, H, paths) };
+}
+
+export const DIAGRAMS = { overview, website, pages, security };
