@@ -109,7 +109,7 @@ export async function importFiles(files, { sieve, title, url } = {}) {
         r = await app.engine.call('ingest', params, { data: new Uint8Array(await f.arrayBuffer()) });
       }
       Object.assign(run, { added: r.added, already: r.already, deleted: r.deleted, state: 'done' });
-      run.say = [r.label && r.label !== 'Rows of text' ? `${r.label}.` : '', finished(run), r.filtered ? `${count(r.filtered, 'line')} didn't match your filter.` : '', r.stopped ? 'Stopped at the item limit you set.' : '', r.damaged ? `${count(r.damaged, 'line')} couldn't be read.` : ''].filter(Boolean).join(' ');
+      run.say = [r.label && r.label !== 'Rows of text' ? `${r.label}.` : '', finished(run), r.filtered ? `${count(r.filtered, 'line')} didn't match your filter.` : '', r.stopped ? 'Stopped at the item limit you set.' : '', r.cut ? 'Only the first part was read, because the rest needs more memory than a browser gives. To read all of it, unpack the file first (zstd -d --long=31), then open the .jsonl file.' : '', r.damaged ? `${count(r.damaged, 'line')} couldn't be read.` : ''].filter(Boolean).join(' ');
       if (r.lookup?.length) { b.lookup = r.lookup; run.lookup = r.lookup; run.say = `${r.label}. ${r.added ? finished(run) : ''} ${count(r.lookup.length, 'saved item')} came without text.`; }
     } catch (e) {
       run.state = 'failed';

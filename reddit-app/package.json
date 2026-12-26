@@ -17,5 +17,9 @@
   "devDependencies": {
     "devvit": "0.15.9",
     "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "tmp": "0.2.7",
+    "parse5": "8.1.1"
   }
 }

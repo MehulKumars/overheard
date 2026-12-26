@@ -12,7 +12,8 @@ const run = (command) => spawnSync(command, { stdio: 'inherit', shell: true }).s
 const stop = (...lines) => { say(...lines); process.exit(1); };
 const named = () => /^[a-z][a-z0-9-]{2,19}$/.test(JSON.parse(readFileSync('devvit.json', 'utf8')).name);
 
-if (Number(process.versions.node.split('.')[0]) < 22) stop(`This needs Node.js 24. You have ${process.versions.node}.`, 'Get the newest one from https://nodejs.org, then start this again.');
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 12)) stop(`This needs Node.js 24. You have ${process.versions.node}.`, 'Get the newest one from https://nodejs.org, then start this again.');
 if (!existsSync(path.join(here, '..', 'site', 'engine.wasm'))) stop('The rest of Overheard is missing. Keep this folder inside the one it came in.');
 
 if (!existsSync('node_modules/devvit')) {

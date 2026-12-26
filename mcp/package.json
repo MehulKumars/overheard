@@ -1,15 +1,25 @@
 {
   "name": "overheard-mcp",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Lets AI assistants find what people say about a product, company or topic, with a source for every quote.",
   "license": "MIT",
   "type": "module",
   "author": "Mehul Kumar",
   "homepage": "https://mehulkumars.github.io/overheard/",
-  "repository": { "type": "git", "url": "git+https://github.com/MehulKumars/overheard.git", "directory": "mcp" },
-  "engines": { "node": ">=20.3" },
-  "bin": { "overheard-mcp": "dist/overheard-mcp.mjs" },
-  "files": ["dist/overheard-mcp.mjs"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MehulKumars/overheard.git",
+    "directory": "mcp"
+  },
+  "engines": {
+    "node": ">=20.3"
+  },
+  "bin": {
+    "overheard-mcp": "dist/overheard-mcp.mjs"
+  },
+  "files": [
+    "dist/overheard-mcp.mjs"
+  ],
   "scripts": {
     "build": "node build.mjs",
     "test": "node build.mjs && node --test --test-concurrency=1 test/*.test.mjs",
@@ -20,5 +30,11 @@
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/server": "2.6.0",
     "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "tmp": "0.2.7",
+    "@anthropic-ai/mcpb": {
+      "zod": "4.6.7"
+    }
   }
 }

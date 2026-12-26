@@ -11,6 +11,7 @@ pub mod text;
 pub mod video;
 pub mod words;
 pub mod zip;
+pub mod zst;
 
 /// The browser side of the engine: a few plain functions, no generated glue.
 ///

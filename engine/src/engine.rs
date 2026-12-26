@@ -8,7 +8,8 @@ use crate::index::{Index, Sort};
 use crate::parse::{self, Hint, Sink};
 use crate::video::Watcher;
 use crate::words::{Words, CATEGORIES};
-use crate::{text, zip};
+use crate::{text, zip, zst};
+use ruzstd::decoding::errors::{FrameDecoderError::*, ReadFrameHeaderError::SkipFrame};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -262,22 +263,22 @@ impl Engine {
             || (got == 4 && (0x184D2A50..=0x184D2A5F).contains(&u32::from_le_bytes(head)));
         let mut rest = Vec::new();
         let mut keep = true;
+        let mut cut = false;
         if zst {
             let mut frames = 0;
-            while keep {
-                match ruzstd::decoding::StreamingDecoder::new(&mut src) {
+            while keep && !cut {
+                match zst::Unpacked::new(zst::next(&mut src).map_err(|e| e.to_string())?) {
                     Ok(mut d) => {
                         frames += 1;
                         keep = split(&mut d, &mut rest, &mut each)
                             .map_err(|e| format!("The archive is damaged partway through ({e})."))?;
+                        cut = d.cut;
                     }
-                    Err(ruzstd::decoding::errors::FrameDecoderError::ReadFrameHeaderError(
-                        ruzstd::decoding::errors::ReadFrameHeaderError::SkipFrame { length, .. },
-                    )) => {
-                        std::io::copy(&mut (&mut src).take(length as u64), &mut std::io::sink())
+                    Err((mut frame, ReadFrameHeaderError(SkipFrame { length, .. }))) => {
+                        std::io::copy(&mut (&mut frame.src).take(length as u64), &mut std::io::sink())
                             .map_err(|e| e.to_string())?;
                     }
-                    Err(e) => {
+                    Err((_, e)) => {
                         if frames == 0 {
                             return Err(format!("That .zst file can't be read ({e})."));
                         }
@@ -288,7 +289,7 @@ impl Engine {
         } else {
             keep = split(&mut src, &mut rest, &mut each).map_err(|e| e.to_string())?;
         }
-        if keep && !rest.is_empty() {
+        if keep && !cut && !rest.is_empty() {
             each(&rest);
         }
         if lines == 0 {
@@ -303,6 +304,7 @@ impl Engine {
         v["filtered"] = json!(filtered);
         v["damaged"] = json!(bad);
         v["stopped"] = json!(full);
+        v["cut"] = json!(cut);
         Ok(v)
     }
 

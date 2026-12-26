@@ -26,7 +26,7 @@ One search across Reddit, YouTube, Bluesky, Hacker News, App Store reviews, Lemm
 
 **Sums it up.** The overview shows what people complain about, ask for and praise, each with a quote, when they said it, and what keeps coming up. Counts are of people, not posts. Click anything to narrow the list.
 
-**Opens files.** Saved Reddit threads, your Reddit account export, `.jsonl` and `.zst` archive dumps of any size, spreadsheets, transcripts. Drop them on the page.
+**Opens files.** Saved Reddit threads, your Reddit account export, archive dumps (`.jsonl` of any size, `.zst` up to about 1 GB unpacked, often more), spreadsheets, transcripts. Drop them on the page.
 
 **Exports.** A report with numbered sources, sized for people or for an AI tool. Full conversations as Markdown with replies nested. CSV and JSON.
 
@@ -86,7 +86,7 @@ tests/      Browser tests with every outside service faked, and command-line tes
 docs/       Where the data comes from, what the rules are, and what else exists.
 ```
 
-The page talks to the engine through three WebAssembly functions and JSON, so there's no generated glue code. In our test, fifty thousand posts loaded and indexed in about two and a half seconds, and searches after that took milliseconds. Large archives are read in pieces and never loaded whole.
+The page talks to the engine through three WebAssembly functions and JSON, so there's no generated glue code. In our test, fifty thousand posts loaded and indexed in about two and a half seconds, and searches after that took milliseconds. `.jsonl` archives are read in pieces and never loaded whole.
 
 ## Licence
 
