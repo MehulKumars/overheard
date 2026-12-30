@@ -1,8 +1,11 @@
 name: Look for security mistakes
+# Runs when code changes, and once a week because GitHub keeps learning to spot more.
 on:
   push:
     branches: [main]
+    paths: &paths ['**.js', '**.mjs', '**.html', '**.py', '**.rs', .github/workflows/**]
   pull_request:
+    paths: *paths
   schedule:
     - cron: '41 5 * * 3'
 permissions:

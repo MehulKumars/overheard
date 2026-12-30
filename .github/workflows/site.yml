@@ -1,8 +1,22 @@
 name: Test and publish
+# Runs only when something that ends up on the website has changed, or something that tests it.
+# Tests that already passed on exactly the same files aren't run again.
 on:
   push:
     branches: [main]
+    paths: &paths
+      - site/**
+      - engine/**
+      - mcp/**
+      - '!mcp/**/*.md'
+      - scripts/**
+      - tests/app.test.mjs
+      - tests/fixtures/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/site.yml
   pull_request:
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +24,59 @@ concurrency:
   group: site-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  # Builds and tests the engine, unless this exact version was built before.
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      engine: ${{ steps.names.outputs.engine }}
+      website: ${{ steps.names.outputs.website }}
+      tested: ${{ steps.tested.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A name for these exact files. Change any of them and the name changes too.
+      - id: names
+        env:
+          ENGINE: ${{ hashFiles('engine/**', 'scripts/build-engine.sh', '.github/workflows/site.yml') }}
+          WEBSITE: ${{ hashFiles('site/**', 'engine/**', 'scripts/**', 'tests/app.test.mjs', 'tests/fixtures/**', 'package.json', 'package-lock.json', '.github/workflows/site.yml') }}
+        run: |
+          echo "engine=engine-$ENGINE" >> "$GITHUB_OUTPUT"
+          echo "website=website-$WEBSITE" >> "$GITHUB_OUTPUT"
+      - id: tested
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.names.outputs.website }}
+          path: website-passed
+          lookup-only: true
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.names.outputs.engine }}
+          path: site/engine.wasm
+          lookup-only: true
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: rust-${{ hashFiles('engine/Cargo.lock') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: cargo test --manifest-path engine/Cargo.toml
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm install -g binaryen@123 && ./scripts/build-engine.sh
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.names.outputs.engine }}
+          path: site/engine.wasm
+  website:
+    needs: engine
+    if: needs.engine.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -20,27 +86,18 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &engine
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cargo/registry
-            engine/target
-          key: rust-${{ hashFiles('engine/Cargo.lock') }}
-      - run: npm install -g binaryen@123
-      - run: ./scripts/build-engine.sh
+          key: ${{ needs.engine.outputs.engine }}
+          path: site/engine.wasm
+          fail-on-cache-miss: true
       - run: npm ci && node scripts/get-browser.mjs chromium
-      - run: sudo apt-get install -y ffmpeg && pip install --break-system-packages requests
-      - run: npm test
-      # The downloads for AI apps are made fresh each time, so they always match the site.
-      - run: npm ci && node build.mjs --to ../site/downloads
-        working-directory: mcp
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: site
+      - run: node --test tests/app.test.mjs
   # Try this version in each browser before anyone else gets it.
   browsers:
-    needs: test
+    needs: engine
+    if: needs.engine.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -54,13 +111,47 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      - *engine
       - run: npm ci && node scripts/get-browser.mjs ${{ matrix.browser }}
       - run: node scripts/smoke.mjs
         env:
           BROWSER: ${{ matrix.browser }}
+  # Remembers that these files passed.
+  remember:
+    needs: [engine, website, browsers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: date > website-passed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ needs.engine.outputs.website }}
+          path: website-passed
+  # Puts the site together. The downloads for AI apps are made fresh each time, so they always match it.
+  pack:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - *engine
+      - run: npm ci && npm test && node build.mjs --to ../site/downloads
+        working-directory: mcp
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
   publish:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [test, browsers]
+    # The website's tests may be skipped, but only because these files passed them before.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && needs.engine.result == 'success' && needs.pack.result == 'success'
+      && (needs.engine.outputs.tested == 'true' || (needs.website.result == 'success' && needs.browsers.result == 'success'))
+    needs: [engine, website, browsers, pack]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -75,13 +166,15 @@ jobs:
     outputs:
       url: ${{ steps.deploy.outputs.page_url }}
   open-it:
-    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    needs: [engine, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # One browser is enough when only the downloads are new.
+        browser: ${{ fromJSON(needs.engine.outputs.tested == 'true' && '["chromium"]' || '["chromium", "firefox", "webkit"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
