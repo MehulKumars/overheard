@@ -2,8 +2,9 @@ name: Test the Reddit app
 on:
   push:
     branches: [main]
-    paths: [reddit-app/**, site/**, .github/workflows/reddit-app.yml]
+    paths: &paths [reddit-app/**, '!reddit-app/**/*.md', site/**, .github/workflows/reddit-app.yml]
   pull_request:
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read

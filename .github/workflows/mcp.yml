@@ -2,8 +2,9 @@ name: Test the MCP server
 on:
   push:
     branches: [main]
-    paths: [mcp/**, site/js/**, site/engine.wasm, .github/workflows/mcp.yml]
+    paths: &paths [mcp/**, '!mcp/**/*.md', site/js/**, site/engine.wasm, .github/workflows/mcp.yml]
   pull_request:
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read
