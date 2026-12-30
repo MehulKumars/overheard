@@ -9,8 +9,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: reddit-app-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request's older run is stopped.
+  group: reddit-app-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     strategy:

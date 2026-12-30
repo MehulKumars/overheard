@@ -21,8 +21,9 @@ on:
 permissions:
   contents: read
 concurrency:
+  # A pull request's older run is stopped. On main a run finishes, so a publish is never cut off.
   group: site-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # Builds and tests the engine, unless this exact version was built before.
   engine:
