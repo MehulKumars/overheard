@@ -47,7 +47,7 @@ The [privacy page](https://mehulkumars.github.io/overheard/privacy.html) has the
 - **Exact versions.** Every library is locked, and GitHub workflows run other people's code only at exact versions. A test fails if one isn't.
 - **Little access.** Workflows start with permission to read and nothing else. Only the steps that publish get more.
 - **Signed releases.** Each [release](https://github.com/MehulKumars/overheard/releases) comes with GitHub's own record that the files were built from this code. To check one: `gh attestation verify overheard.mcpb --repo MehulKumars/overheard`
-- **Scanning.** GitHub's CodeQL reads the code for security mistakes on every change and every week.
+- **Scanning.** GitHub's CodeQL reads the code for security mistakes whenever code changes, and every week.
 
 ## Where it falls short
 
