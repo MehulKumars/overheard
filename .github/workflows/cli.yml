@@ -1,0 +1,23 @@
+name: Test the command-line tool
+on:
+  push:
+    branches: [main]
+    paths: &paths [cli/**, '!cli/**/*.md', tests/test_cli.py, .github/workflows/cli.yml]
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cli-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get install -y ffmpeg && pip install --break-system-packages requests
+      - run: python3 tests/test_cli.py
