@@ -57,12 +57,13 @@ What counts as a complaint, a request or praise is in [`signals.txt`](engine/src
 ## Before you send it
 
 ```bash
-npm test                                    # engine, documents, website, command line
-cd mcp && npm ci && npm test                # if you changed mcp/ or site/js/
-cd reddit-app && npm ci && npm test         # if you changed reddit-app/ or site/
+bash scripts/check.sh         # every test that matters for what you committed
+bash scripts/check.sh all     # everything
 ```
 
-The tests imitate every outside service, so they need no network and no keys. GitHub runs the ones that matter for your change on your pull request.
+GitHub runs the first one on every pull request. `git config core.hooksPath .githooks` makes it run before every push too.
+
+The tests imitate every outside service, so they need no network and no keys. On GitHub they also run on Windows and in other browsers, when your change could matter there.
 
 Please keep to these:
 
