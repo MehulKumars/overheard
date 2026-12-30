@@ -62,7 +62,7 @@ cd mcp && npm ci && npm test                # if you changed mcp/ or site/js/
 cd reddit-app && npm ci && npm test         # if you changed reddit-app/ or site/
 ```
 
-The tests imitate every outside service, so they need no network and no keys. GitHub runs the same ones on your pull request.
+The tests imitate every outside service, so they need no network and no keys. GitHub runs the ones that matter for your change on your pull request.
 
 Please keep to these:
 

@@ -207,11 +207,13 @@ The seven tools are written once, in [`assistant.js`](../site/js/assistant.js). 
 
 ```mermaid
 flowchart LR
-  push["A change to main"] --> test["<b>Test</b><br>engine, app, command line<br>and documents"]
-  push --> mcp["<b>MCP server</b><br>Linux, Windows"]
-  push --> reddit["<b>Reddit app</b><br>Linux, Windows"]
-  test --> browsers["<b>Open it</b> in Chrome,<br>Firefox and Safari's engine"] --> publish["<b>Publish</b>"] --> live["<b>Open the live site</b><br>in all three browsers,<br>and offline"]
+  push["A change to main"] --> engine["<b>Engine</b><br>built and tested,<br>if it changed"]
+  engine --> test["<b>Website</b><br>tested, and opened in Chrome,<br>Firefox and Safari's engine,<br>if it changed"]
+  engine --> pack["<b>Downloads</b><br>for AI assistants,<br>built and tested"]
+  test --> publish["<b>Publish</b>"]
+  pack --> publish --> live["<b>Open the live site</b><br>in real browsers,<br>and offline"]
+  push --> others["<b>Everything else</b><br>documents, command line,<br>MCP server, Reddit app,<br>each if it changed"]
   weekly["Every Monday"] --> real["<b>Ask the real services</b><br>are they still answering?"]
 ```
 
-If the site fails a test, it isn't published. The site keeps working offline: a service worker ([`sw.js`](../site/sw.js)) always asks the network first and falls back to its own copy.
+If the site fails a test, it isn't published. Tests are skipped only when exactly the same files have already passed them, so a small change goes through quickly and an untested one can't. The site keeps working offline: a service worker ([`sw.js`](../site/sw.js)) always asks the network first and falls back to its own copy.
