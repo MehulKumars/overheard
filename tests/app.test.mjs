@@ -7,7 +7,7 @@ import { serve } from '../scripts/serve.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let browser, site;
-before(async () => { site = await serve(); browser = await chromium.launch(); });
+before(async () => { site = await serve(); browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined }); });
 after(async () => { await browser?.close(); site?.close(); });
 
 const cors = { 'access-control-allow-origin': '*' };

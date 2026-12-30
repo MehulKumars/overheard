@@ -1,0 +1,25 @@
+name: Check
+# Every pull request, always. The other workflows add what this one can't: Windows, Firefox and Safari's engine.
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # main is locked until a job with this name passes, so do not rename it.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # To see what changed since main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: sudo apt-get install -y ffmpeg && pip install --break-system-packages requests
+      - run: bash scripts/check.sh

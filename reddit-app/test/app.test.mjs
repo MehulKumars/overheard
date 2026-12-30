@@ -10,7 +10,7 @@ import { closeAll, stage } from './stage.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined }); });
 // A test that fails partway leaves its stage up.
 after(async () => { await browser?.close(); closeAll(); });
 
