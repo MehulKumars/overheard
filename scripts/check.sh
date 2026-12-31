@@ -5,6 +5,9 @@
 # The tests imitate every outside service, so they need no network and no keys.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Lint the workflows and shell scripts where the tools are installed.
+if command -v actionlint >/dev/null; then actionlint; fi
+if command -v shellcheck >/dev/null; then shellcheck scripts/*.sh .githooks/pre-push; fi
 
 all=${1:-}
 # A change to how things are checked checks everything.
